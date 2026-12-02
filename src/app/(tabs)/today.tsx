@@ -1,42 +1,160 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '../../components/EmptyState';
 import { ProgressRing } from '../../components/ProgressRing';
 import { TaskFormSheet } from '../../components/TaskFormSheet';
 import { TaskRow } from '../../components/TaskRow';
+import { apiFetch } from '../../data/apiFetch';
 import { isCompleteOn, tasksOnDate, todayKey } from '../../data/dates';
 import { useTasks } from '../../data/TaskProvider';
-import type { TaskDraft } from '../../data/types';
+import type { Task, TaskDraft } from '../../data/types';
 import { hapticSelect } from '../../haptics';
 import { useTheme } from '../../theme/ThemeProvider';
 import { radius, space, type } from '../../theme/tokens';
 
 export default function TodayScreen() {
   const { colors } = useTheme();
-  const {
-    tasks,
-    settings,
-    refreshing,
-    refresh,
-    addTask,
-    toggleComplete,
-    skipDay,
-  } = useTasks();
+  const { tasks, settings, addTask, skipDay } = useTasks();
   const dateKey = todayKey();
-  const dayTasks = tasksOnDate(tasks, dateKey);
+  const [phase, setPhase] = useState<FetchPhase>('loading');
+  const [remoteTasks, setRemoteTasks] = useState<Task[]>([]);
+  const [errorMessage, setErrorMessage] = useState('Could not load tasks.');
+  const localToday = tasksOnDate(tasks, dateKey);
+  const remoteToday = phase === 'data' ? remoteTasks : [];
+  const dayTasks = [
+    ...localToday,
+    ...remoteToday.filter(
+      (remote) =>
+        !localToday.some(
+          (local) =>
+            local.id === remote.id ||
+            (local.title === remote.title && local.scheduledDate === remote.scheduledDate),
+        ),
+    ),
+  ];
   const complete = dayTasks.filter((task) => isCompleteOn(task, dateKey)).length;
   const skipped = settings.skippedDays.includes(dateKey);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+
+    async function loadTasks() {
+      setPhase('loading');
+      try {
+        const response = await apiFetch('/tasks', {
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          let message = 'Could not load tasks.';
+          try {
+            const body = (await response.json()) as { error?: unknown };
+            if (typeof body.error === 'string' && body.error.trim()) {
+              message = body.error;
+            }
+          } catch {
+            // The status is enough when the body is not JSON.
+          }
+          throw new Error(message);
+        }
+
+        const body = (await response.json()) as unknown;
+        if (!active) {
+          return;
+        }
+        const list = Array.isArray(body) ? body : [];
+        setRemoteTasks(
+          list.flatMap((item) => {
+            const task = toTask(item, dateKey);
+            return task ? [task] : [];
+          }),
+        );
+        setPhase('data');
+      } catch (error) {
+        if (!active || (error instanceof Error && error.name === 'AbortError')) {
+          return;
+        }
+        setRemoteTasks([]);
+        setErrorMessage(
+          error instanceof Error && error.message ? error.message : 'Could not load tasks.',
+        );
+        setPhase('error');
+      }
+    }
+
+    void loadTasks();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [dateKey, reloadKey]);
+
+  function toggleListed(id: string, selectedDate: string) {
+    setRemoteTasks((current) =>
+      current.map((task) => {
+        if (task.id !== id) {
+          return task;
+        }
+        const completed = task.completedDates.includes(selectedDate);
+        return {
+          ...task,
+          completedDates: completed
+            ? task.completedDates.filter((date) => date !== selectedDate)
+            : [...task.completedDates, selectedDate],
+        };
+      }),
+    );
+  }
 
   function openTask(id: string, selectedDate: string) {
     router.push({ pathname: '/task/[id]', params: { id, date: selectedDate } });
   }
 
-  function saveTask(draft: TaskDraft) {
-    addTask(draft);
+  async function saveTask(draft: TaskDraft) {
+    const title = draft.title.trim();
+    if (!title) {
+      return;
+    }
+    addTask({
+      ...draft,
+      title,
+      scheduledDate: dateKey,
+      repeat: 'none',
+    });
+    try {
+      const response = await apiFetch('/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, dueDate: dateKey }),
+      });
+      if (!response.ok) {
+        return;
+      }
+      const saved = toTask(await response.json(), dateKey);
+      if (!saved) {
+        return;
+      }
+      setRemoteTasks((current) =>
+        current.some((item) => item.id === saved.id) ? current : [saved, ...current],
+      );
+      setPhase('data');
+    } catch {
+      // The task is already on Today's list from the save above.
+    }
   }
 
   return (
@@ -48,8 +166,8 @@ export default function TodayScreen() {
         keyExtractor={(task) => task.id}
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
-            onRefresh={refresh}
+            refreshing={phase === 'loading'}
+            onRefresh={() => setReloadKey((key) => key + 1)}
             tintColor={colors.accent}
             colors={[colors.accent]}
             progressBackgroundColor={colors.surface}
@@ -91,18 +209,29 @@ export default function TodayScreen() {
           </View>
         }
         ListEmptyComponent={
-          <EmptyState
-            title="Nothing scheduled"
-            message="Add a task for today, then let the reminder bring you back."
-            actionLabel="Add a task"
-            onAction={() => setSheetOpen(true)}
-          />
+          phase === 'loading' ? (
+            <View style={styles.status}>
+              <ActivityIndicator color={colors.accent} />
+              <Text style={[styles.statusText, { color: colors.muted }]}>Loading tasks...</Text>
+            </View>
+          ) : phase === 'error' ? (
+            <View style={styles.status}>
+              <Text style={[styles.statusText, { color: colors.danger }]}>{errorMessage}</Text>
+            </View>
+          ) : (
+            <EmptyState
+              title="Nothing scheduled"
+              message="Add a task for today, then let the reminder bring you back."
+              actionLabel="Add a task"
+              onAction={() => setSheetOpen(true)}
+            />
+          )
         }
         renderItem={({ item }) => (
           <TaskRow
             task={item}
             dateKey={dateKey}
-            onToggle={toggleComplete}
+            onToggle={toggleListed}
             onOpen={openTask}
           />
         )}
@@ -124,6 +253,41 @@ export default function TodayScreen() {
       />
     </SafeAreaView>
   );
+}
+
+type FetchPhase = 'loading' | 'error' | 'data';
+
+function toTask(item: unknown, dateKey: string): Task | null {
+  if (!item || typeof item !== 'object') {
+    return null;
+  }
+  const raw = item as {
+    _id?: unknown;
+    id?: unknown;
+    title?: unknown;
+    done?: unknown;
+    dueDate?: unknown;
+  };
+  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+  const id =
+    typeof raw._id === 'string' ? raw._id : typeof raw.id === 'string' ? raw.id : '';
+  if (!title || !id) {
+    return null;
+  }
+  const scheduledDate =
+    typeof raw.dueDate === 'string' && raw.dueDate.length >= 10
+      ? raw.dueDate.slice(0, 10)
+      : dateKey;
+  if (scheduledDate !== dateKey) {
+    return null;
+  }
+  return {
+    id,
+    title,
+    scheduledDate,
+    completedDates: raw.done === true ? [scheduledDate] : [],
+    repeat: 'none',
+  };
 }
 
 const styles = StyleSheet.create({
@@ -165,6 +329,15 @@ const styles = StyleSheet.create({
   hint: {
     fontSize: type.caption,
     marginBottom: space.md,
+  },
+  status: {
+    alignItems: 'center',
+    gap: space.sm,
+    paddingVertical: space.xl,
+  },
+  statusText: {
+    fontSize: type.body,
+    textAlign: 'center',
   },
   list: {
     gap: space.md,

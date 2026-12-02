@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   Modal,
@@ -11,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { clearAuthToken } from '../../data/authToken';
 import { formatClock } from '../../data/dates';
 import { useTasks } from '../../data/TaskProvider';
 import type { ThemeChoice } from '../../data/types';
@@ -46,6 +48,11 @@ export default function SettingsScreen() {
       console.log('Could not schedule the reminder.', error);
       setMessage('Could not schedule the reminder. Allow notifications for Expo Go and try again.');
     }
+  }
+
+  async function signOut() {
+    await clearAuthToken();
+    router.replace('/login');
   }
 
   async function removeReminder() {
@@ -151,6 +158,12 @@ export default function SettingsScreen() {
           onPress={() => setClearOpen(true)}
           style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={[styles.rowLabel, { color: colors.danger }]}>Clear tasks</Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => void signOut()}
+          style={[styles.signOut, { borderColor: colors.border }]}>
+          <Text style={[styles.signOutLabel, { color: colors.muted }]}>Sign out</Text>
         </Pressable>
       </ScrollView>
 
@@ -331,6 +344,18 @@ const styles = StyleSheet.create({
   rowLabel: {
     fontSize: type.body,
     fontWeight: '600',
+  },
+  signOut: {
+    alignSelf: 'center',
+    marginTop: space.lg,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.lg,
+    borderRadius: radius.control,
+    borderWidth: 1,
+  },
+  signOutLabel: {
+    fontSize: type.caption,
+    fontWeight: '700',
   },
   exportBackdrop: {
     flex: 1,
