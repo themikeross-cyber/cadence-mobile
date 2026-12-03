@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '../../components/EmptyState';
+import { WeatherPanel } from '../../components/WeatherPanel';
 import { ProgressRing } from '../../components/ProgressRing';
 import { TaskFormSheet } from '../../components/TaskFormSheet';
 import { TaskRow } from '../../components/TaskRow';
@@ -184,6 +185,7 @@ export default function TodayScreen() {
             <Text style={[styles.reloadHint, { color: colors.muted }]}>
               Swipe down to reload.
             </Text>
+            <WeatherPanel />
             <View style={styles.progress}>
               <ProgressRing complete={complete} total={dayTasks.length} />
             </View>
