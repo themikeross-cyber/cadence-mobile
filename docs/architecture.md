@@ -64,9 +64,9 @@ What travels on the important arrows:
 - **Protected requests** send that JWT as `Authorization: Bearer <token>`. `requireAuth` verifies it and sets `req.user.id` from the token's `sub` (or `id`) claim. A missing, malformed, or expired token returns 401.
 - **Database queries** are made only by the API. Task and image handlers always include `{ _id, userId }` for a single record, or `{ userId }` for a list. A miss returns 404 with `{ error: "Not found" }`, the same body whether the id is unknown or belongs to someone else.
 - **Emails** go out through Resend. Signup and login-resend use a verification link (`FRONTEND_URL/verify?token=...`). Forgot-password uses a reset link (`FRONTEND_URL/reset-password?token=...`).
-- **Weather** is a public API route. The server calls OpenWeatherMap with the app's key and returns `{ city, temperature, description }`. The client may send a city name or coordinates from the device or browser geolocation.
+- **Weather** is a public API route. The server calls OpenWeatherMap with the app's key and returns `{ city, temperature, description }`. The client sends a saved city, or coordinates saved after the user taps Use my location. Opening Today does not request geolocation.
 - **Task photos** are stored as files on the API server and served from `/uploads`. The file path is saved on the task as `imageUrl`. The frontend prefixes that path with the API origin when it displays the image.
-- **Quote of the day** does not go through the API. The tab bar fetches `https://dummyjson.com/quotes/random` from the browser.
+- **Quote of the day** does not go through the API. Today's list footer fetches `https://dummyjson.com/quotes/random` from the browser.
 
 There is no Project router. Local notifications (the daily reminder) are scheduled on the device with Expo Notifications and never hit the server.
 
@@ -163,9 +163,9 @@ erDiagram
 
 The React Native `Task` type still has `notes`, `repeat` (`none` / `daily` / `weekdays`), and `scheduledTime`. Those fields are **not** in the Mongoose Task model. The create and update APIs do not accept them.
 
-Today and Calendar already create and edit tasks through the API (`title` and `dueDate` / `done`). When the form still collects notes, a repeat rule, or a time, those values stay on the device or are dropped: `postTask` may send `scheduledTime` in the JSON body, but the server ignores unknown fields, and the list view maps `dueDate` to a `YYYY-MM-DD` date only. Theme, the daily reminder time, and skipped days also live in AsyncStorage, not in MongoDB.
+The form collects only the title. On Calendar, the selected day is sent as `dueDate`. On Today, the due date is today. Notes, repeat, and time are hidden and parked in [FUTURE.md](../FUTURE.md).
 
-Older on-device tasks from before server sync can still sit in AsyncStorage. The Stats tab and the notification banner still read that local list, not `serverTasks`.
+Theme, the daily reminder time, and skipped days live in AsyncStorage, not in MongoDB. Stats reads `serverTasks` from `TaskProvider`. Older on-device tasks can still sit in AsyncStorage; the notification banner still reads that local list for reminders.
 
 ## API design
 
@@ -202,46 +202,69 @@ There are no `/projects` routes. Project exists only in the data model, as plann
 
 ## Component tree
 
-The app is an Expo Router tree. `TaskProvider` and `ThemeProvider` wrap the stack, so every screen can read `useTasks()` and `useTheme()`. The JWT is not stored in React state. It lives in AsyncStorage (`auth-token`) and is attached by `apiFetch` (and by the `postTask` helper) as `Authorization: Bearer <token>`. `apiFetch` also sends the user to `/login` and clears the token on a 401.
+The app is an Expo Router tree. `TaskProvider` and `ThemeProvider` wrap the stack, so every screen can read `useTasks()` and `useTheme()`.
 
-Server tasks live in `TaskProvider` as `serverTasks`. Today, Calendar, and task detail read that list. Mutations (`toggleServerTask`, `updateServerTask`, `deleteServerTask`) update the list first, send the request, and roll back to a snapshot taken before `setState` if the request fails. The provider also reloads `GET /tasks` when a tab gains focus, when the app or browser window becomes active, and when the user pulls to refresh.
+`/` is the tabs `index` route, and it redirects to `/today`. Calendar is `/calendar` (`calendar.tsx`). Today, Calendar, Stats, and Settings are the tabs. Account and `task/[id]` are stack screens outside the tab group.
+
+`RequireAuth` wraps the `(tabs)` layout, account, and `task/[id]`. The auth screens (login, signup, verify, forgot-password, and reset-password) are public.
+
+On a phone, and on web narrower than 1024px, navigation is a bottom tab bar. On web at 1024px or wider, the same tabs are a left sidebar. `ScreenColumn` sets the content width: full width with a 32px horizontal buffer on desktop web (768px and up), and 420 on the auth screens.
 
 ```mermaid
 flowchart TD
-  Root["RootLayout"]
-  Root --> Shell["GestureHandlerRootView and SafeAreaProvider"]
-  Shell --> TP["TaskProvider<br/>serverTasks, leftover local tasks, settings"]
-  TP --> Theme["ThemeProvider"]
-  Theme --> Stack["Expo Router Stack"]
-
-  Stack --> Login["login"]
-  Stack --> Signup["signup"]
-  Stack --> Forgot["forgot-password"]
-  Stack --> Verify["verify"]
-  Stack --> Reset["reset-password"]
-  Stack --> Account["account / My Account"]
-  Stack --> Tabs["tabs group"]
-  Stack --> Detail["task/id"]
-
-  Tabs --> Guard["If no JWT, redirect to /login"]
-  Guard --> Calendar["Calendar tab, route index"]
-  Guard --> Today["Today tab, route /today"]
-  Guard --> Stats["Stats tab"]
-  Guard --> Settings["Settings tab"]
-  Tabs --> TabBar["Custom tab bar plus QuoteOfTheDay"]
-
-  Calendar --> CalUI["NotificationBanner, CalendarMonth, TaskRow, EmptyState, TaskFormSheet"]
-  Today --> TodayUI["InstallBanner, WeatherPanel, ProgressRing, TaskRow, EmptyState, TaskFormSheet"]
-  Settings --> SetUI["ConfirmDialog, link to My Account"]
-  Detail --> DetUI["Task photo upload, ConfirmDialog, TaskFormSheet"]
-  Login --> Brand["CadenceBrand"]
-  Signup --> Brand
-  Forgot --> Brand
-  Verify --> Brand
-  Reset --> Brand
+  Root["app/_layout root"]
+  Root --> TP["TaskProvider<br/>task and settings state"]
+  TP --> Theme["ThemeProvider<br/>light or dark"]
+  Theme --> Stack["Stack navigator"]
+  Stack --> Auth["Public auth screens<br/>ScreenColumn 420"]
+  Auth --> Login["login<br/>POST /login"]
+  Auth --> Signup["signup<br/>POST /signup"]
+  Auth --> Verify["verify<br/>email link"]
+  Auth --> Forgot["forgot-password<br/>POST /forgot-password"]
+  Auth --> Reset["reset-password<br/>POST /reset-password"]
+  Stack --> TabsGate["RequireAuth"]
+  TabsGate --> Tabs["tabs layout<br/>sidebar on web at 1024px and wider<br/>bottom tab bar otherwise"]
+  Tabs --> Index["index<br/>redirect to /today"]
+  Tabs --> Today["Today"]
+  Tabs --> Calendar["Calendar<br/>/calendar"]
+  Tabs --> Stats["Stats<br/>reads serverTasks"]
+  Tabs --> Settings["Settings"]
+  Today --> Install["InstallBanner"]
+  Today --> Weather["WeatherPanel<br/>GET /api/weather via the backend"]
+  Today --> Ring["ProgressRing"]
+  Today --> TodayRows["TaskRow<br/>overdue and today"]
+  Today --> TodayEmpty["EmptyState"]
+  Today --> TodaySheet["TaskFormSheet<br/>POST /tasks"]
+  Today --> Quote["QuoteOfTheDay<br/>in the list footer<br/>dummyjson.com/quotes/random"]
+  Calendar --> CalMonth["CalendarMonth"]
+  Calendar --> CalRows["TaskRow"]
+  Calendar --> CalEmpty["EmptyState"]
+  Calendar --> CalSheet["TaskFormSheet<br/>POST /tasks"]
+  Calendar --> Notes["NotificationBanner"]
+  Stats --> StatsEmpty["EmptyState"]
+  Stack --> AccountGate["RequireAuth"]
+  AccountGate --> Account["account<br/>GET and update /api/me<br/>POST /api/me/password"]
+  Stack --> DetailGate["RequireAuth"]
+  DetailGate --> Detail["task id<br/>GET /tasks/id when not already loaded<br/>photo upload"]
+  Detail --> Confirm["ConfirmDialog"]
+  Detail --> DetailSheet["TaskFormSheet"]
 ```
 
 `InstallBanner` reads a `beforeinstallprompt` event that is captured once at app load in `src/data/installPrompt.ts`. `TaskRow` and the task detail screen both use `ConfirmDialog` before a delete, because deleting a server task is permanent.
+
+### Where state lives
+
+- `TaskProvider` holds the shared state: `serverTasks`, the loading and error flags, and settings. Settings are the theme, the reminder time, and skipped days, saved on the device with `AsyncStorage`.
+- `ThemeProvider` turns the chosen theme into colors.
+- The JWT is stored by `authToken.ts` in `AsyncStorage`. The weather panel's last city is stored the same way.
+- Local UI state stays in each screen: Calendar's selected month, day, and search, sheet open or closed, and form fields.
+
+### Where calls happen
+
+- Every protected call goes through `apiFetch`, which adds the Bearer token.
+- `TaskProvider` loads tasks through `fetchServerTasks` (`GET /tasks?limit=100&page=N`). It loads on start and again when the window regains focus. It also handles toggle, edit, and delete on `/tasks/:id`.
+- Today and Calendar create tasks themselves (`POST /tasks`). Account and task detail call the endpoints labeled in the diagram.
+- The auth screens call the API directly, since they have no token yet.
 
 ### Where each screen calls the API
 
@@ -252,12 +275,12 @@ flowchart TD
 | `verify` | `GET /verify?token=...` using the `token` query from the email link. |
 | `forgot-password` | `POST /forgot-password` with `{ email }`. |
 | `reset-password` | `POST /reset-password` with `{ token, password }`. |
-| `(tabs)` layout | No API call. It reads the stored JWT and redirects to `/login` when it is missing. `QuoteOfTheDay` in the tab bar calls `https://dummyjson.com/quotes/random` directly. |
-| Today | On focus and pull-to-refresh: `GET /tasks?limit=100&page=...` (paged in `fetchServerTasks`). Create: `POST /tasks`. Toggle complete, through `TaskProvider`: `PUT /tasks/:id` with `{ done }`. Delete, through `TaskRow`: `DELETE /tasks/:id`. `WeatherPanel`: `GET /api/weather`. |
-| Calendar | Same task load, create, toggle, and delete as Today. Search is done in the client against `serverTasks`, not the API `search` query. |
-| Stats | No API call. It currently reads leftover on-device `tasks` from AsyncStorage, not `serverTasks`. |
-| Settings | No API call. Theme, reminder, export, and "Clear tasks" all use device storage. "My Account" opens `/account`. Sign out clears the JWT and goes to `/login`. The daily reminder is scheduled on the device with Expo Notifications. |
+| `(tabs)` layout | No API call. `RequireAuth` reads the stored JWT and redirects to `/login` when it is missing. `/` redirects to `/today`. The tab bar does not fetch a quote. |
+| Today | On focus and pull-to-refresh: `GET /tasks?limit=100&page=...` (paged in `fetchServerTasks`). Create: `POST /tasks` with the title and today's date. Toggle complete, through `TaskProvider`: `PUT /tasks/:id` with `{ done }`. Delete, through `TaskRow`: `DELETE /tasks/:id`. `WeatherPanel`: `GET /api/weather` for a saved city or saved coordinates; the location API runs only after Use my location. `QuoteOfTheDay` in the list footer calls `https://dummyjson.com/quotes/random` directly. |
+| Calendar | Same task load, create, toggle, and delete as Today. Create sends the title and the selected day's date. Search is done in the client against `serverTasks`, not the API `search` query. `NotificationBanner` schedules reminders on the device and does not call the API. |
+| Stats | On focus: `GET /tasks?limit=100&page=...` through `reloadServerTasks`. The streak, the last 7 days, and the month read `serverTasks`. Empty state when that list is empty. |
+| Settings | No API call. Theme and the daily reminder use device storage. "My Account" opens `/account`. Sign out clears the JWT and goes to `/login`. The daily reminder is scheduled on the device with Expo Notifications. |
 | `account` | `GET /api/me`, `PATCH /api/me`, `POST /api/me/password`. |
-| `task/[id]` | Edit: `PUT /tasks/:id` with `{ title, dueDate }`. Complete: `PUT /tasks/:id` with `{ done }`. Delete: `DELETE /tasks/:id`. Photo: `POST /api/tasks/:id/image`. It does not call `GET /tasks/:id`; it looks the task up in `serverTasks` (or, as a fallback, in leftover local tasks). |
+| `task/[id]` | If the task is not already in `serverTasks`: `GET /tasks/:id`. Edit: `PUT /tasks/:id` with `{ title, dueDate }`. Complete: `PUT /tasks/:id` with `{ done }`. Delete: `DELETE /tasks/:id`. Photo: `POST /api/tasks/:id/image`. |
 
-`GET /`, `GET /tasks/:id`, and `POST /verify-email` exist on the server and are not called by the current frontend.
+`GET /` and `POST /verify-email` exist on the server and are not called by the current frontend.
