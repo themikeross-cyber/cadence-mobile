@@ -180,8 +180,6 @@ A Task object in a response is the Mongoose document: `_id`, `title`, `done`, `p
 | Method | URL | Auth | Request | Success | Error responses |
 | --- | --- | --- | --- | --- | --- |
 | GET | `/` | Public | None | 200 `{ status: "ok", service: "Cadence API" }` | — |
-| GET | `/api/hello` | Public | None | 200 `{ message: "hello" }` | — |
-| GET | `/api/time` | Public | None | 200 `{ now: "<ISO timestamp>" }` | — |
 | GET | `/api/weather` | Public | Query: `city`, or both `lat` and `lon` | 200 `{ city, temperature, description }` | 400 city or coordinates required, or both lat and lon required; 502 weather service error or unavailable; 504 timeout (5 seconds) |
 | POST | `/signup` | Public | `{ email, password, name }` | 201 `{ message, id, email, name }` | 400 validation (email, password at least 8 characters, name); 409 `{ error: "Email already registered." }`; 500 if the verification email cannot be sent (the new user is deleted so a retry can reuse the email) |
 | POST | `/login` | Public | `{ email, password }` | 200 `{ token, user: { id, email, name, role } }` | 401 `{ error: "Invalid email or password" }`; 403 `{ error, needsVerification: true }` if the email is not verified (a new link is emailed unless one was sent in the last 5 minutes) |
@@ -262,4 +260,4 @@ flowchart TD
 | `account` | `GET /api/me`, `PATCH /api/me`, `POST /api/me/password`. |
 | `task/[id]` | Edit: `PUT /tasks/:id` with `{ title, dueDate }`. Complete: `PUT /tasks/:id` with `{ done }`. Delete: `DELETE /tasks/:id`. Photo: `POST /api/tasks/:id/image`. It does not call `GET /tasks/:id`; it looks the task up in `serverTasks` (or, as a fallback, in leftover local tasks). |
 
-`GET /`, `GET /api/hello`, `GET /api/time`, `GET /tasks/:id`, and `POST /verify-email` exist on the server and are not called by the current frontend.
+`GET /`, `GET /tasks/:id`, and `POST /verify-email` exist on the server and are not called by the current frontend.
