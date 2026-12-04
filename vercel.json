@@ -6,7 +6,7 @@
   "framework": null,
     "rewrites": [
     {
-      "source": "/((?!manifest\\.json$|sw\\.js$|icon-192\\.png$|icon-512\\.png$).*)",
+      "source": "/((?!manifest\\.json$|sw\\.js$|robots\\.txt$|icon-192\\.png$|icon-512\\.png$).*)",
       "destination": "/"
     }
   ]
