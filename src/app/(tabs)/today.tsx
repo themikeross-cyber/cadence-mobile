@@ -7,7 +7,6 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -42,12 +41,7 @@ export default function TodayScreen() {
   const complete = dayTasks.filter((task) => isCompleteOn(task, dateKey)).length;
   const skipped = settings.skippedDays.includes(dateKey);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [search, setSearch] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
-  const query = search.trim().toLowerCase();
-  const visibleTasks = query
-    ? dayTasks.filter((task) => task.title.toLowerCase().includes(query))
-    : dayTasks;
 
   useFocusEffect(
     useCallback(() => {
@@ -107,7 +101,7 @@ export default function TodayScreen() {
       edges={['top']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
       <FlatList
-        data={visibleTasks}
+        data={dayTasks}
         keyExtractor={(task) => task.id}
         refreshControl={
           <RefreshControl
@@ -122,7 +116,7 @@ export default function TodayScreen() {
         }
         contentContainerStyle={[
           styles.list,
-          visibleTasks.length === 0 && styles.emptyList,
+          dayTasks.length === 0 && styles.emptyList,
         ]}
         ListHeaderComponent={
           <View>
@@ -157,22 +151,6 @@ export default function TodayScreen() {
             {createError ? (
               <Text style={[styles.createError, { color: colors.danger }]}>{createError}</Text>
             ) : null}
-            <TextInput
-              value={search}
-              onChangeText={setSearch}
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholder="Search tasks"
-              placeholderTextColor={colors.muted}
-              style={[
-                styles.search,
-                {
-                  color: colors.text,
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                },
-              ]}
-            />
           </View>
         }
         ListEmptyComponent={
@@ -180,10 +158,6 @@ export default function TodayScreen() {
             <View style={styles.status}>
               <ActivityIndicator color={colors.accent} />
               <Text style={[styles.statusText, { color: colors.muted }]}>Loading tasks...</Text>
-            </View>
-          ) : query && visibleTasks.length === 0 ? (
-            <View style={styles.status}>
-              <Text style={[styles.statusText, { color: colors.muted }]}>No matching tasks</Text>
             </View>
           ) : serverError && dayTasks.length === 0 ? (
             <View style={styles.status}>
@@ -267,14 +241,6 @@ const styles = StyleSheet.create({
     marginBottom: space.md,
   },
   createError: {
-    fontSize: type.body,
-    marginBottom: space.md,
-  },
-  search: {
-    borderWidth: 1,
-    borderRadius: radius.control,
-    paddingHorizontal: space.md,
-    paddingVertical: space.md,
     fontSize: type.body,
     marginBottom: space.md,
   },

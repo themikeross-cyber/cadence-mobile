@@ -6,6 +6,7 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,6 +18,7 @@ import { TaskFormSheet } from '../../components/TaskFormSheet';
 import { TaskRow } from '../../components/TaskRow';
 import {
   formatLongDate,
+  formatShortDate,
   formatMonth,
   shiftMonth,
   tasksOnDate,
@@ -47,7 +49,12 @@ export default function CalendarScreen() {
   const [selectedKey, setSelectedKey] = useState(todayKey);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
   const dayTasks = tasksOnDate(serverTasks, selectedKey);
+  const query = search.trim().toLowerCase();
+  const matches = query
+    ? serverTasks.filter((task) => task.title.toLowerCase().includes(query))
+    : [];
 
   useFocusEffect(
     useCallback(() => {
@@ -109,7 +116,7 @@ export default function CalendarScreen() {
       edges={['top']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
       <FlatList
-        data={dayTasks}
+        data={query ? [] : dayTasks}
         keyExtractor={(task) => task.id}
         refreshControl={
           <RefreshControl
@@ -145,6 +152,45 @@ export default function CalendarScreen() {
             <Text style={[styles.reloadHint, { color: colors.muted }]}>
               Swipe down to reload.
             </Text>
+
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder="Search tasks"
+              placeholderTextColor={colors.muted}
+              style={[
+                styles.search,
+                {
+                  color: colors.text,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+            />
+
+            {query ? (
+              <View style={styles.results}>
+                {matches.length === 0 ? (
+                  <Text style={[styles.dayMeta, { color: colors.muted }]}>No matching tasks</Text>
+                ) : (
+                  matches.map((task) => (
+                    <View key={task.id} style={styles.result}>
+                      <Text style={[styles.dayMeta, { color: colors.muted }]}>
+                        {formatShortDate(task.scheduledDate)}
+                      </Text>
+                      <TaskRow
+                        task={task}
+                        dateKey={task.scheduledDate}
+                        onToggle={toggleServerTask}
+                        onOpen={openTask}
+                      />
+                    </View>
+                  ))
+                )}
+              </View>
+            ) : null}
 
             {createError ? (
               <Text style={[styles.createError, { color: colors.danger }]}>{createError}</Text>
@@ -194,15 +240,17 @@ export default function CalendarScreen() {
         }
         contentContainerStyle={[
           styles.list,
-          dayTasks.length === 0 && styles.emptyList,
+          !query && dayTasks.length === 0 && styles.emptyList,
         ]}
         ListEmptyComponent={
-          <EmptyState
-            title="This day is open"
-            message="Add one task. Cadence will keep it on this date."
-            actionLabel="Add a task"
-            onAction={() => setSheetOpen(true)}
-          />
+          query ? undefined : (
+            <EmptyState
+              title="This day is open"
+              message="Add one task. Cadence will keep it on this date."
+              actionLabel="Add a task"
+              onAction={() => setSheetOpen(true)}
+            />
+          )
         }
         renderItem={({ item }) => (
           <TaskRow
@@ -269,6 +317,21 @@ const styles = StyleSheet.create({
   createError: {
     fontSize: type.body,
     marginBottom: space.md,
+  },
+  search: {
+    borderWidth: 1,
+    borderRadius: radius.control,
+    paddingHorizontal: space.md,
+    paddingVertical: space.md,
+    fontSize: type.body,
+    marginBottom: space.md,
+  },
+  results: {
+    gap: space.md,
+    marginBottom: space.lg,
+  },
+  result: {
+    gap: space.xs,
   },
   error: {
     borderRadius: radius.control,
