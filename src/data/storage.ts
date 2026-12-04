@@ -15,6 +15,7 @@ type LegacyTask = {
   completedDates?: string[];
   repeat?: RepeatRule;
   scheduledTime?: string;
+  imageUrl?: string;
 };
 
 function isRepeat(value: unknown): value is RepeatRule {
@@ -47,6 +48,10 @@ export function migrateTask(raw: LegacyTask): Task | null {
     repeat: isRepeat(raw.repeat) ? raw.repeat : 'none',
     scheduledTime:
       typeof raw.scheduledTime === 'string' ? raw.scheduledTime : undefined,
+    imageUrl:
+      typeof raw.imageUrl === 'string' && raw.imageUrl.trim()
+        ? raw.imageUrl.trim()
+        : undefined,
   };
 }
 

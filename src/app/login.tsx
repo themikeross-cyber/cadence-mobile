@@ -142,6 +142,9 @@ export default function LoginScreen() {
           ]}>
           <Text style={[styles.buttonLabel, { color: colors.onAccent }]}>Sign in</Text>
         </Pressable>
+        <Pressable onPress={() => router.push('/forgot-password')} style={styles.switchLink}>
+          <Text style={[styles.switchAction, { color: colors.accent }]}>Forgot password?</Text>
+        </Pressable>
         <Pressable
           onPress={() => router.push('/signup')}
           style={styles.switchLink}>

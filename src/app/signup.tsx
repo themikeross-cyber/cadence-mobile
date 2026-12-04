@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -23,15 +23,6 @@ export default function SignupScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (redirectTimer.current) {
-        clearTimeout(redirectTimer.current);
-      }
-    };
-  }, []);
 
   async function submit() {
     if (submitting) {
@@ -52,10 +43,7 @@ export default function SignupScreen() {
       });
 
       if (response.status === 201) {
-        setNotice('Account created');
-        redirectTimer.current = setTimeout(() => {
-          router.replace('/login');
-        }, 1000);
+        setNotice('Check your email to verify your account');
         return;
       }
 
@@ -77,9 +65,7 @@ export default function SignupScreen() {
     } catch {
       setErrorMessage('Could not reach the server.');
     } finally {
-      if (!redirectTimer.current) {
-        setSubmitting(false);
-      }
+      setSubmitting(false);
     }
   }
 

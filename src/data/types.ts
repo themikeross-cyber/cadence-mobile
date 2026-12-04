@@ -10,6 +10,7 @@ export type Task = {
   completedDates: string[];
   repeat: RepeatRule;
   scheduledTime?: string;
+  imageUrl?: string;
 };
 
 export type TaskDraft = {

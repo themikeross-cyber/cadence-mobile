@@ -31,8 +31,18 @@ export default function TodayScreen() {
   const [phase, setPhase] = useState<FetchPhase>('loading');
   const [remoteTasks, setRemoteTasks] = useState<Task[]>([]);
   const [errorMessage, setErrorMessage] = useState('Could not load tasks.');
-  const localToday = tasksOnDate(tasks, dateKey);
   const remoteToday = phase === 'data' ? remoteTasks : [];
+  const localToday = tasksOnDate(tasks, dateKey).map((local) => {
+    const remote = remoteToday.find(
+      (item) =>
+        item.id === local.id ||
+        (item.title === local.title && item.scheduledDate === local.scheduledDate),
+    );
+    if (!remote?.imageUrl || remote.imageUrl === local.imageUrl) {
+      return local;
+    }
+    return { ...local, imageUrl: remote.imageUrl };
+  });
   const dayTasks = [
     ...localToday,
     ...remoteToday.filter(
@@ -76,7 +86,11 @@ export default function TodayScreen() {
         if (!active) {
           return;
         }
-        const list = Array.isArray(body) ? body : [];
+        const list = Array.isArray(body)
+          ? body
+          : body && typeof body === 'object' && Array.isArray((body as { tasks?: unknown }).tasks)
+            ? (body as { tasks: unknown[] }).tasks
+            : [];
         setRemoteTasks(
           list.flatMap((item) => {
             const task = toTask(item, dateKey);
@@ -122,7 +136,22 @@ export default function TodayScreen() {
   }
 
   function openTask(id: string, selectedDate: string) {
-    router.push({ pathname: '/task/[id]', params: { id, date: selectedDate } });
+    const local = dayTasks.find((item) => item.id === id);
+    const remote = remoteToday.find(
+      (item) =>
+        item.id === id ||
+        (local != null &&
+          item.title === local.title &&
+          item.scheduledDate === local.scheduledDate),
+    );
+    router.push({
+      pathname: '/task/[id]',
+      params: {
+        id,
+        date: selectedDate,
+        ...(remote && remote.id !== id ? { apiId: remote.id } : {}),
+      },
+    });
   }
 
   async function saveTask(draft: TaskDraft) {
@@ -269,6 +298,7 @@ function toTask(item: unknown, dateKey: string): Task | null {
     title?: unknown;
     done?: unknown;
     dueDate?: unknown;
+    imageUrl?: unknown;
   };
   const title = typeof raw.title === 'string' ? raw.title.trim() : '';
   const id =
@@ -283,12 +313,15 @@ function toTask(item: unknown, dateKey: string): Task | null {
   if (scheduledDate !== dateKey) {
     return null;
   }
+  const imageUrl =
+    typeof raw.imageUrl === 'string' && raw.imageUrl.trim() ? raw.imageUrl.trim() : undefined;
   return {
     id,
     title,
     scheduledDate,
     completedDates: raw.done === true ? [scheduledDate] : [],
     repeat: 'none',
+    imageUrl,
   };
 }
 

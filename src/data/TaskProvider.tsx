@@ -31,6 +31,7 @@ type TaskContextValue = {
   clearError: () => void;
   addTask: (draft: TaskDraft) => void;
   updateTask: (id: string, draft: TaskDraft) => void;
+  setTaskImage: (id: string, imageUrl: string) => void;
   deleteTask: (id: string) => void;
   toggleComplete: (id: string, dateKey: string) => void;
   skipDay: (dateKey: string) => void;
@@ -137,6 +138,11 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
                 }
               : task,
           ),
+        );
+      },
+      setTaskImage: (id, imageUrl) => {
+        setTasks((current) =>
+          current.map((task) => (task.id === id ? { ...task, imageUrl } : task)),
         );
       },
       deleteTask: (id) => {
