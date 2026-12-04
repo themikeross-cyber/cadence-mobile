@@ -1,10 +1,9 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { EmptyState } from '../../components/EmptyState';
 import { TaskFormSheet } from '../../components/TaskFormSheet';
 import { apiFetch, resolveApiUrl } from '../../data/apiFetch';
 import {
@@ -16,7 +15,7 @@ import {
   upcomingDates,
 } from '../../data/dates';
 import { useTasks } from '../../data/TaskProvider';
-import type { TaskDraft } from '../../data/types';
+import type { Task, TaskDraft } from '../../data/types';
 import { hapticComplete, hapticDelete } from '../../haptics';
 import { useTheme } from '../../theme/ThemeProvider';
 import { radius, space, type } from '../../theme/tokens';
@@ -28,75 +27,31 @@ export default function TaskDetailScreen() {
   const apiId = Array.isArray(params.apiId) ? params.apiId[0] : params.apiId;
   const dateParam = Array.isArray(params.date) ? params.date[0] : params.date;
   const taskId = apiId || id;
-  const { ready, tasks, toggleComplete, updateTask, deleteTask, setTaskImage } = useTasks();
-  const [loaded, setLoaded] = useState<{ title: string; scheduledDate: string } | null>(null);
-  const [lookupDone, setLookupDone] = useState(false);
+  const {
+    ready,
+    tasks,
+    serverTasks,
+    serverLoading,
+    toggleServerTask,
+    deleteServerTask,
+    updateTask,
+    setTaskImage,
+  } = useTasks();
+  const listed =
+    serverTasks.find((item) => item.id === taskId) ??
+    tasks.find((item) => item.id === id) ??
+    null;
+  const [held, setHeld] = useState<Task | null>(null);
+  const task = listed ?? held;
   const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const localTask = tasks.find((item) => item.id === id) ?? null;
-  const task =
-    localTask ??
-    (loaded
-      ? tasks.find(
-          (item) =>
-            item.title === loaded.title &&
-            loaded.scheduledDate !== '' &&
-            item.scheduledDate === loaded.scheduledDate,
-        ) ?? null
-      : null);
   const dateKey =
     task && dateParam && occursOn(task, dateParam) ? dateParam : task?.scheduledDate;
   const [editing, setEditing] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   useEffect(() => {
-    if (!taskId) {
-      setLookupDone(true);
-      return;
-    }
-
-    const controller = new AbortController();
-    let active = true;
-    setLookupDone(false);
-    setLoaded(null);
-    setImageUrl(null);
-
-    async function loadTask() {
-      try {
-        const response = await apiFetch(`/tasks/${taskId}`, { signal: controller.signal });
-        if (!active) {
-          return;
-        }
-        if (!response.ok) {
-          setLookupDone(true);
-          return;
-        }
-        const body = (await response.json()) as unknown;
-        if (!active) {
-          return;
-        }
-        const next = readLoadedTask(body);
-        if (next) {
-          setLoaded({ title: next.title, scheduledDate: next.scheduledDate });
-          if (next.imageUrl) {
-            setImageUrl(next.imageUrl);
-          }
-        }
-        setLookupDone(true);
-      } catch (error) {
-        if (!active || (error instanceof Error && error.name === 'AbortError')) {
-          return;
-        }
-        setLookupDone(true);
-      }
-    }
-
-    void loadTask();
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [taskId]);
+    setImageUrl(task?.imageUrl ? resolveApiUrl(task.imageUrl) : null);
+  }, [task?.id, task?.imageUrl]);
 
   function saveEdit(draft: TaskDraft) {
     if (!task) {
@@ -105,14 +60,19 @@ export default function TaskDetailScreen() {
     updateTask(task.id, draft);
   }
 
-  function confirmDelete() {
+  async function confirmDelete() {
     if (!task) {
       return;
     }
     hapticDelete();
-    deleteTask(task.id);
     setDeleteOpen(false);
-    router.back();
+    setHeld(task);
+    const removed = await deleteServerTask(task.id);
+    if (removed) {
+      router.back();
+      return;
+    }
+    setHeld(null);
   }
 
   function rememberImage(next: string) {
@@ -123,6 +83,7 @@ export default function TaskDetailScreen() {
   }
 
   const done = task && dateKey ? isCompleteOn(task, dateKey) : false;
+  const missing = !task && ready && !serverLoading;
 
   return (
     <SafeAreaView
@@ -130,25 +91,13 @@ export default function TaskDetailScreen() {
       style={[styles.screen, { backgroundColor: colors.background }]}>
       <Stack.Screen
         options={{
-          title: task || loaded ? 'Task' : ready && lookupDone ? 'Not found' : 'Task',
+          title: task ? 'Task' : missing ? 'Not found' : 'Task',
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.text,
           headerShadowVisible: false,
         }}
       />
-      {!task && ready && lookupDone && !loaded ? (
-        <EmptyState
-          title="Task not found"
-          message="It may have been deleted on this device."
-          actionLabel="Go back"
-          onAction={() => router.back()}
-        />
-      ) : !task && loaded && taskId ? (
-        <ScrollView contentContainerStyle={styles.content}>
-          <Text style={[styles.title, { color: colors.text }]}>{loaded.title}</Text>
-          <TaskPhoto taskId={taskId} imageUrl={imageUrl} onUploaded={rememberImage} />
-        </ScrollView>
-      ) : task && dateKey ? (
+      {task && dateKey ? (
         <ScrollView contentContainerStyle={styles.content}>
           <Text style={[styles.title, { color: colors.text }]}>{task.title}</Text>
           <Text style={[styles.body, { color: colors.muted }]}>
@@ -175,7 +124,7 @@ export default function TaskDetailScreen() {
               if (!done) {
                 hapticComplete();
               }
-              toggleComplete(task.id, dateKey);
+              toggleServerTask(task.id, dateKey);
             }}
             style={[styles.primary, { backgroundColor: colors.accent }]}>
             <Text style={[styles.primaryLabel, { color: colors.onAccent }]}>
@@ -191,16 +140,25 @@ export default function TaskDetailScreen() {
             <Text style={[styles.deleteLabel, { color: colors.danger }]}>Delete</Text>
           </Pressable>
         </ScrollView>
+      ) : missing ? (
+        <View style={styles.missing}>
+          <Text style={[styles.title, { color: colors.text }]}>Task not found</Text>
+          <Pressable
+            onPress={() => router.back()}
+            style={[styles.primary, { backgroundColor: colors.accent }]}>
+            <Text style={[styles.primaryLabel, { color: colors.onAccent }]}>Back</Text>
+          </Pressable>
+        </View>
+      ) : !task ? (
+        <View style={styles.missing}>
+          <ActivityIndicator color={colors.accent} />
+        </View>
       ) : null}
 
       <ConfirmDialog
         visible={deleteOpen}
         title="Delete this task?"
-        message={
-          task?.repeat === 'none'
-            ? 'This removes it from the selected day.'
-            : 'This removes it from every day it repeats.'
-        }
+        message="This permanently deletes the task."
         confirmLabel="Delete"
         onCancel={() => setDeleteOpen(false)}
         onConfirm={confirmDelete}
@@ -336,24 +294,6 @@ function TaskPhoto({
   );
 }
 
-function readLoadedTask(body: unknown) {
-  if (!body || typeof body !== 'object') {
-    return null;
-  }
-  const raw = body as { title?: unknown; dueDate?: unknown; scheduledDate?: unknown; imageUrl?: unknown };
-  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
-  if (!title) {
-    return null;
-  }
-  const scheduledDate =
-    typeof raw.dueDate === 'string' && raw.dueDate.length >= 10
-      ? raw.dueDate.slice(0, 10)
-      : typeof raw.scheduledDate === 'string'
-        ? raw.scheduledDate
-        : '';
-  return { title, scheduledDate, imageUrl: readImageUrl(raw.imageUrl) };
-}
-
 function readImageUrl(value: unknown) {
   if (typeof value !== 'string' || !value.trim()) {
     return null;
@@ -421,6 +361,13 @@ const styles = StyleSheet.create({
   content: {
     padding: space.lg,
     gap: space.md,
+  },
+  missing: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: space.lg,
+    gap: space.lg,
   },
   title: {
     fontSize: type.title,

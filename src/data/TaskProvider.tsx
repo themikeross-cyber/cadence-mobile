@@ -40,7 +40,7 @@ type TaskContextValue = {
   refreshServerTasks: () => Promise<void>;
   rememberServerTask: (item: unknown) => boolean;
   toggleServerTask: (id: string, dateKey: string) => void;
-  deleteServerTask: (id: string) => void;
+  deleteServerTask: (id: string) => Promise<boolean>;
   clearError: () => void;
   addTask: (draft: TaskDraft) => void;
   updateTask: (id: string, draft: TaskDraft) => void;
@@ -263,12 +263,12 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   const deleteServerTask = useCallback((id: string) => {
     const snapshot = serverTasks.find((task) => task.id === id);
     if (!snapshot) {
-      return;
+      return Promise.resolve(false);
     }
     pendingServerTasks.current.delete(id);
     setServerTasks((current) => current.filter((task) => task.id !== id));
 
-    void (async () => {
+    return (async () => {
       try {
         const response = await apiFetch(`/tasks/${encodeURIComponent(id)}`, {
           method: 'DELETE',
@@ -286,6 +286,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
           throw new Error(message);
         }
         setServerError(null);
+        return true;
       } catch (error) {
         pendingServerTasks.current.set(id, snapshot);
         setServerTasks((current) =>
@@ -294,6 +295,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         setServerError(
           error instanceof Error && error.message ? error.message : 'Could not delete the task.',
         );
+        return false;
       }
     })();
   }, [serverTasks]);
