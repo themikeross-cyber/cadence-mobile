@@ -10,23 +10,6 @@ import { useTasks } from '../../data/TaskProvider';
 import { useTheme } from '../../theme/ThemeProvider';
 import { radius, space, type } from '../../theme/tokens';
 
-function readableStatsError(message: string) {
-  const normalized = message.trim().toLowerCase();
-  if (
-    !normalized ||
-    normalized === 'failed to fetch' ||
-    normalized === 'network request failed' ||
-    normalized === 'load failed' ||
-    normalized.includes('networkerror') ||
-    normalized.includes('network request') ||
-    normalized.includes('failed to fetch') ||
-    normalized.includes('internet connection')
-  ) {
-    return 'Could not reach the server.';
-  }
-  return message.trim();
-}
-
 export default function StatsScreen() {
   const { colors } = useTheme();
   const { settings, serverTasks, serverLoading, serverError, reloadServerTasks } = useTasks();
@@ -163,9 +146,7 @@ export default function StatsScreen() {
   } else if (serverError) {
     body = (
       <View style={styles.status}>
-        <Text style={[styles.statusText, { color: colors.danger }]}>
-          {readableStatsError(serverError)}
-        </Text>
+        <Text style={[styles.statusText, { color: colors.danger }]}>{serverError}</Text>
         <Pressable
           onPress={() => loadStats()}
           style={({ pressed }) => [

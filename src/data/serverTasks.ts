@@ -51,7 +51,38 @@ function readPage(body: unknown) {
   return { list: [] as unknown[], total: 0 };
 }
 
+function isNetworkFailure(error: unknown) {
+  if (error instanceof Error && error.name === 'AbortError') {
+    return false;
+  }
+  const message = error instanceof Error ? error.message.trim().toLowerCase() : '';
+  return (
+    !message ||
+    message === 'failed to fetch' ||
+    message === 'network request failed' ||
+    message === 'load failed' ||
+    message.includes('networkerror') ||
+    message.includes('network request') ||
+    message.includes('failed to fetch') ||
+    message.includes('internet connection')
+  );
+}
+
 export async function fetchServerTasks(signal?: AbortSignal) {
+  try {
+    return await readServerTasks(signal);
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw error;
+    }
+    if (isNetworkFailure(error)) {
+      throw new Error('Could not reach the server.');
+    }
+    throw error;
+  }
+}
+
+async function readServerTasks(signal?: AbortSignal) {
   const tasks: Task[] = [];
   let page = 1;
   let seen = 0;

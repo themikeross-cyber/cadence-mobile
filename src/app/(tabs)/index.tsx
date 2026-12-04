@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -243,7 +244,16 @@ export default function CalendarScreen() {
           !query && dayTasks.length === 0 && styles.emptyList,
         ]}
         ListEmptyComponent={
-          query ? undefined : (
+          query ? undefined : serverLoading && dayTasks.length === 0 ? (
+            <View style={styles.status}>
+              <ActivityIndicator color={colors.accent} />
+              <Text style={[styles.statusText, { color: colors.muted }]}>Loading tasks...</Text>
+            </View>
+          ) : serverError && dayTasks.length === 0 ? (
+            <View style={styles.status}>
+              <Text style={[styles.statusText, { color: colors.danger }]}>{serverError}</Text>
+            </View>
+          ) : (
             <EmptyState
               title="This day is open"
               message="Add one task. Cadence will keep it on this date."
@@ -371,6 +381,15 @@ const styles = StyleSheet.create({
   addLabel: {
     fontSize: type.body,
     fontWeight: '700',
+  },
+  status: {
+    alignItems: 'center',
+    gap: space.sm,
+    paddingVertical: space.xl,
+  },
+  statusText: {
+    fontSize: type.body,
+    textAlign: 'center',
   },
   list: {
     gap: space.md,
