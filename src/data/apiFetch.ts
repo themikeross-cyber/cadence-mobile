@@ -2,7 +2,14 @@ import { router } from 'expo-router';
 
 import { clearAuthToken, loadAuthToken } from './authToken';
 
-const API_ROOT = 'http://localhost:4000';
+export const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000';
+
+export function resolveApiUrl(value: string) {
+  if (/^https?:\/\//i.test(value)) {
+    return value;
+  }
+  return `${API_URL}${value.startsWith('/') ? value : `/${value}`}`;
+}
 
 export async function apiFetch(path: string, options: RequestInit = {}) {
   const token = await loadAuthToken();
@@ -11,7 +18,7 @@ export async function apiFetch(path: string, options: RequestInit = {}) {
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const response = await fetch(`${API_ROOT}${path}`, {
+  const response = await fetch(`${API_URL}${path}`, {
     ...options,
     headers,
   });

@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CadenceBrand } from '../components/CadenceBrand';
+import { API_URL } from '../data/apiFetch';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, space, type } from '../theme/tokens';
 
@@ -44,7 +45,7 @@ export default function SignupScreen() {
     const name = trimmedEmail.split('@')[0] || 'Cadence';
 
     try {
-      const response = await fetch('http://localhost:4000/signup', {
+      const response = await fetch(`${API_URL}/signup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password, name }),
