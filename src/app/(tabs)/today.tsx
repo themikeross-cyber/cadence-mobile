@@ -17,48 +17,31 @@ import { WeatherPanel } from '../../components/WeatherPanel';
 import { ProgressRing } from '../../components/ProgressRing';
 import { TaskFormSheet } from '../../components/TaskFormSheet';
 import { TaskRow } from '../../components/TaskRow';
-import { apiFetch, postTask } from '../../data/apiFetch';
+import { postTask } from '../../data/apiFetch';
 import { isCompleteOn, tasksOnDate, todayKey } from '../../data/dates';
 import { useTasks } from '../../data/TaskProvider';
-import type { Task, TaskDraft } from '../../data/types';
+import type { TaskDraft } from '../../data/types';
 import { hapticSelect } from '../../haptics';
 import { useTheme } from '../../theme/ThemeProvider';
 import { radius, space, type } from '../../theme/tokens';
 
 export default function TodayScreen() {
   const { colors } = useTheme();
-  const { tasks, settings, addTask, skipDay } = useTasks();
+  const {
+    settings,
+    skipDay,
+    serverTasks,
+    serverLoading,
+    serverError,
+    reloadServerTasks,
+    rememberServerTask,
+    toggleServerTask,
+  } = useTasks();
   const dateKey = todayKey();
-  const [phase, setPhase] = useState<FetchPhase>('loading');
-  const [remoteTasks, setRemoteTasks] = useState<Task[]>([]);
-  const [errorMessage, setErrorMessage] = useState('Could not load tasks.');
-  const remoteToday = phase === 'data' ? remoteTasks : [];
-  const localToday = tasksOnDate(tasks, dateKey).map((local) => {
-    const remote = remoteToday.find(
-      (item) =>
-        item.id === local.id ||
-        (item.title === local.title && item.scheduledDate === local.scheduledDate),
-    );
-    if (!remote?.imageUrl || remote.imageUrl === local.imageUrl) {
-      return local;
-    }
-    return { ...local, imageUrl: remote.imageUrl };
-  });
-  const dayTasks = [
-    ...localToday,
-    ...remoteToday.filter(
-      (remote) =>
-        !localToday.some(
-          (local) =>
-            local.id === remote.id ||
-            (local.title === remote.title && local.scheduledDate === remote.scheduledDate),
-        ),
-    ),
-  ];
+  const dayTasks = tasksOnDate(serverTasks, dateKey);
   const complete = dayTasks.filter((task) => isCompleteOn(task, dateKey)).length;
   const skipped = settings.skippedDays.includes(dateKey);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
   const [search, setSearch] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
   const query = search.trim().toLowerCase();
@@ -69,98 +52,13 @@ export default function TodayScreen() {
   useFocusEffect(
     useCallback(() => {
       const controller = new AbortController();
-      let active = true;
-
-      async function loadTasks() {
-        setPhase('loading');
-        try {
-          const response = await apiFetch('/tasks', {
-            signal: controller.signal,
-          });
-          if (!response.ok) {
-            let message = 'Could not load tasks.';
-            try {
-              const body = (await response.json()) as { error?: unknown };
-              if (typeof body.error === 'string' && body.error.trim()) {
-                message = body.error;
-              }
-            } catch {
-              // The status is enough when the body is not JSON.
-            }
-            throw new Error(message);
-          }
-
-          const body = (await response.json()) as unknown;
-          if (!active) {
-            return;
-          }
-          const list = Array.isArray(body)
-            ? body
-            : body && typeof body === 'object' && Array.isArray((body as { tasks?: unknown }).tasks)
-              ? (body as { tasks: unknown[] }).tasks
-              : [];
-          setRemoteTasks(
-            list.flatMap((item) => {
-              const task = toTask(item, dateKey);
-              return task ? [task] : [];
-            }),
-          );
-          setPhase('data');
-        } catch (error) {
-          if (!active || (error instanceof Error && error.name === 'AbortError')) {
-            return;
-          }
-          setRemoteTasks([]);
-          setErrorMessage(
-            error instanceof Error && error.message ? error.message : 'Could not load tasks.',
-          );
-          setPhase('error');
-        }
-      }
-
-      void loadTasks();
-
-      return () => {
-        active = false;
-        controller.abort();
-      };
-    }, [dateKey, reloadKey]),
+      void reloadServerTasks(controller.signal);
+      return () => controller.abort();
+    }, [reloadServerTasks]),
   );
 
-  function toggleListed(id: string, selectedDate: string) {
-    setRemoteTasks((current) =>
-      current.map((task) => {
-        if (task.id !== id) {
-          return task;
-        }
-        const completed = task.completedDates.includes(selectedDate);
-        return {
-          ...task,
-          completedDates: completed
-            ? task.completedDates.filter((date) => date !== selectedDate)
-            : [...task.completedDates, selectedDate],
-        };
-      }),
-    );
-  }
-
   function openTask(id: string, selectedDate: string) {
-    const local = dayTasks.find((item) => item.id === id);
-    const remote = remoteToday.find(
-      (item) =>
-        item.id === id ||
-        (local != null &&
-          item.title === local.title &&
-          item.scheduledDate === local.scheduledDate),
-    );
-    router.push({
-      pathname: '/task/[id]',
-      params: {
-        id,
-        date: selectedDate,
-        ...(remote && remote.id !== id ? { apiId: remote.id } : {}),
-      },
-    });
+    router.push({ pathname: '/task/[id]', params: { id, date: selectedDate } });
   }
 
   async function saveTask(draft: TaskDraft) {
@@ -194,20 +92,10 @@ export default function TodayScreen() {
         setCreateError(`${response.status}${message ? ` ${message}` : ''}`);
         return;
       }
-      addTask({
-        ...draft,
-        title,
-        scheduledDate: dateKey,
-        repeat: 'none',
-      });
-      const saved = toTask(await response.json(), dateKey);
-      if (!saved) {
-        return;
+      const saved = await response.json();
+      if (!rememberServerTask(saved)) {
+        await reloadServerTasks();
       }
-      setRemoteTasks((current) =>
-        current.some((item) => item.id === saved.id) ? current : [saved, ...current],
-      );
-      setPhase('data');
     } catch (error) {
       console.log(error);
       setCreateError('Could not reach the server.');
@@ -223,8 +111,10 @@ export default function TodayScreen() {
         keyExtractor={(task) => task.id}
         refreshControl={
           <RefreshControl
-            refreshing={phase === 'loading'}
-            onRefresh={() => setReloadKey((key) => key + 1)}
+            refreshing={serverLoading}
+            onRefresh={() => {
+              void reloadServerTasks();
+            }}
             tintColor={colors.accent}
             colors={[colors.accent]}
             progressBackgroundColor={colors.surface}
@@ -286,7 +176,7 @@ export default function TodayScreen() {
           </View>
         }
         ListEmptyComponent={
-          phase === 'loading' && dayTasks.length === 0 ? (
+          serverLoading && dayTasks.length === 0 ? (
             <View style={styles.status}>
               <ActivityIndicator color={colors.accent} />
               <Text style={[styles.statusText, { color: colors.muted }]}>Loading tasks...</Text>
@@ -295,9 +185,9 @@ export default function TodayScreen() {
             <View style={styles.status}>
               <Text style={[styles.statusText, { color: colors.muted }]}>No matching tasks</Text>
             </View>
-          ) : phase === 'error' && dayTasks.length === 0 ? (
+          ) : serverError && dayTasks.length === 0 ? (
             <View style={styles.status}>
-              <Text style={[styles.statusText, { color: colors.danger }]}>{errorMessage}</Text>
+              <Text style={[styles.statusText, { color: colors.danger }]}>{serverError}</Text>
             </View>
           ) : (
             <EmptyState
@@ -312,7 +202,7 @@ export default function TodayScreen() {
           <TaskRow
             task={item}
             dateKey={dateKey}
-            onToggle={toggleListed}
+            onToggle={toggleServerTask}
             onOpen={openTask}
           />
         )}
@@ -334,45 +224,6 @@ export default function TodayScreen() {
       />
     </SafeAreaView>
   );
-}
-
-type FetchPhase = 'loading' | 'error' | 'data';
-
-function toTask(item: unknown, dateKey: string): Task | null {
-  if (!item || typeof item !== 'object') {
-    return null;
-  }
-  const raw = item as {
-    _id?: unknown;
-    id?: unknown;
-    title?: unknown;
-    done?: unknown;
-    dueDate?: unknown;
-    imageUrl?: unknown;
-  };
-  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
-  const id =
-    typeof raw._id === 'string' ? raw._id : typeof raw.id === 'string' ? raw.id : '';
-  if (!title || !id) {
-    return null;
-  }
-  const scheduledDate =
-    typeof raw.dueDate === 'string' && raw.dueDate.length >= 10
-      ? raw.dueDate.slice(0, 10)
-      : dateKey;
-  if (scheduledDate !== dateKey) {
-    return null;
-  }
-  const imageUrl =
-    typeof raw.imageUrl === 'string' && raw.imageUrl.trim() ? raw.imageUrl.trim() : undefined;
-  return {
-    id,
-    title,
-    scheduledDate,
-    completedDates: raw.done === true ? [scheduledDate] : [],
-    repeat: 'none',
-    imageUrl,
-  };
 }
 
 const styles = StyleSheet.create({

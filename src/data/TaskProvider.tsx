@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 
@@ -12,6 +13,7 @@ import {
   scheduleDailyReminder,
   syncTaskNotifications,
 } from '../notifications';
+import { fetchServerTasks, taskFromApi } from './serverTasks';
 import { loadStore, saveSettings, saveTasks } from './storage';
 import {
   defaultSettings,
@@ -26,8 +28,14 @@ type TaskContextValue = {
   refreshing: boolean;
   storageError: string | null;
   tasks: Task[];
+  serverTasks: Task[];
+  serverLoading: boolean;
+  serverError: string | null;
   settings: AppSettings;
   refresh: () => Promise<void>;
+  reloadServerTasks: (signal?: AbortSignal) => Promise<void>;
+  rememberServerTask: (item: unknown) => boolean;
+  toggleServerTask: (id: string, dateKey: string) => void;
   clearError: () => void;
   addTask: (draft: TaskDraft) => void;
   updateTask: (id: string, draft: TaskDraft) => void;
@@ -51,6 +59,11 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   const [canPersist, setCanPersist] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [serverTasks, setServerTasks] = useState<Task[]>([]);
+  const [serverLoading, setServerLoading] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const pendingServerTasks = useRef(new Map<string, Task>());
+  const reloadGeneration = useRef(0);
 
   const readStore = useCallback(async () => {
     const stored = await loadStore();
@@ -103,14 +116,91 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     }
   }, [readStore]);
 
+  const reloadServerTasks = useCallback(async (signal?: AbortSignal) => {
+    const generation = reloadGeneration.current + 1;
+    reloadGeneration.current = generation;
+    setServerLoading(true);
+    try {
+      const next = await fetchServerTasks(signal);
+      if (signal?.aborted || generation !== reloadGeneration.current) {
+        return;
+      }
+      for (const task of next) {
+        pendingServerTasks.current.delete(task.id);
+      }
+      const pending = [...pendingServerTasks.current.values()].filter(
+        (task) => !next.some((item) => item.id === task.id),
+      );
+      setServerTasks([...pending, ...next]);
+      setServerError(null);
+    } catch (error) {
+      if (
+        signal?.aborted ||
+        generation !== reloadGeneration.current ||
+        (error instanceof Error && error.name === 'AbortError')
+      ) {
+        return;
+      }
+      setServerError(
+        error instanceof Error && error.message ? error.message : 'Could not load tasks.',
+      );
+    } finally {
+      if (!signal?.aborted && generation === reloadGeneration.current) {
+        setServerLoading(false);
+      }
+    }
+  }, []);
+
+  const rememberServerTask = useCallback((item: unknown) => {
+    const task = taskFromApi(item);
+    if (!task) {
+      return false;
+    }
+    pendingServerTasks.current.set(task.id, task);
+    setServerTasks((current) => {
+      const existing = current.findIndex((entry) => entry.id === task.id);
+      if (existing === -1) {
+        return [task, ...current];
+      }
+      const next = [...current];
+      next[existing] = task;
+      return next;
+    });
+    setServerError(null);
+    return true;
+  }, []);
+
+  const toggleServerTask = useCallback((id: string, dateKey: string) => {
+    setServerTasks((current) =>
+      current.map((task) => {
+        if (task.id !== id) {
+          return task;
+        }
+        const completed = task.completedDates.includes(dateKey);
+        return {
+          ...task,
+          completedDates: completed
+            ? task.completedDates.filter((date) => date !== dateKey)
+            : [...task.completedDates, dateKey],
+        };
+      }),
+    );
+  }, []);
+
   const value = useMemo<TaskContextValue>(
     () => ({
       ready,
       refreshing,
       storageError,
       tasks,
+      serverTasks,
+      serverLoading,
+      serverError,
       settings,
       refresh,
+      reloadServerTasks,
+      rememberServerTask,
+      toggleServerTask,
       clearError: () => setStorageError(null),
       addTask: (draft) => {
         const task: Task = {
@@ -207,7 +297,20 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
           2,
         ),
     }),
-    [ready, refreshing, storageError, tasks, settings, refresh],
+    [
+      ready,
+      refreshing,
+      storageError,
+      tasks,
+      serverTasks,
+      serverLoading,
+      serverError,
+      settings,
+      refresh,
+      reloadServerTasks,
+      rememberServerTask,
+      toggleServerTask,
+    ],
   );
 
   return <TaskContext.Provider value={value}>{children}</TaskContext.Provider>;

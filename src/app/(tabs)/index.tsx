@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -31,14 +31,15 @@ import { radius, space, type } from '../../theme/tokens';
 export default function CalendarScreen() {
   const { colors } = useTheme();
   const {
-    tasks,
     settings,
-    refreshing,
-    refresh,
-    addTask,
-    toggleComplete,
     storageError,
     clearError,
+    serverTasks,
+    serverLoading,
+    serverError,
+    reloadServerTasks,
+    rememberServerTask,
+    toggleServerTask,
   } = useTasks();
   const [month, setMonth] = useState(
     () => new Date(new Date().getFullYear(), new Date().getMonth(), 1),
@@ -46,7 +47,15 @@ export default function CalendarScreen() {
   const [selectedKey, setSelectedKey] = useState(todayKey);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
-  const dayTasks = tasksOnDate(tasks, selectedKey);
+  const dayTasks = tasksOnDate(serverTasks, selectedKey);
+
+  useFocusEffect(
+    useCallback(() => {
+      const controller = new AbortController();
+      void reloadServerTasks(controller.signal);
+      return () => controller.abort();
+    }, [reloadServerTasks]),
+  );
 
   function openTask(id: string, dateKey: string) {
     router.push({ pathname: '/task/[id]', params: { id, date: dateKey } });
@@ -85,7 +94,10 @@ export default function CalendarScreen() {
         setCreateError(`${response.status}${message ? ` ${message}` : ''}`);
         return;
       }
-      addTask({ ...draft, title });
+      const saved = await response.json();
+      if (!rememberServerTask(saved)) {
+        await reloadServerTasks();
+      }
     } catch (error) {
       console.log(error);
       setCreateError('Could not reach the server.');
@@ -101,8 +113,10 @@ export default function CalendarScreen() {
         keyExtractor={(task) => task.id}
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
-            onRefresh={refresh}
+            refreshing={serverLoading}
+            onRefresh={() => {
+              void reloadServerTasks();
+            }}
             tintColor={colors.accent}
             colors={[colors.accent]}
             progressBackgroundColor={colors.surface}
@@ -136,6 +150,10 @@ export default function CalendarScreen() {
               <Text style={[styles.createError, { color: colors.danger }]}>{createError}</Text>
             ) : null}
 
+            {serverError ? (
+              <Text style={[styles.createError, { color: colors.danger }]}>{serverError}</Text>
+            ) : null}
+
             {storageError ? (
               <Pressable
                 onPress={clearError}
@@ -148,7 +166,7 @@ export default function CalendarScreen() {
 
             <CalendarMonth
               month={month}
-              tasks={tasks}
+              tasks={serverTasks}
               skippedDays={settings.skippedDays}
               selectedKey={selectedKey}
               onSelect={setSelectedKey}
@@ -190,7 +208,7 @@ export default function CalendarScreen() {
           <TaskRow
             task={item}
             dateKey={selectedKey}
-            onToggle={toggleComplete}
+            onToggle={toggleServerTask}
             onOpen={openTask}
           />
         )}
