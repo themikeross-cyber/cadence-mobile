@@ -72,9 +72,12 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={[styles.brand, { color: colors.muted }]}>Settings</Text>
         <Text style={[styles.title, { color: colors.text }]}>Cadence</Text>
-        <Text style={[styles.privacy, { color: colors.muted }]}>
-          On this device only. No account.
-        </Text>
+
+        <Pressable
+          onPress={() => router.push('/account')}
+          style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[styles.rowLabel, { color: colors.text }]}>My Account</Text>
+        </Pressable>
 
         <Text style={[styles.section, { color: colors.text }]}>Theme</Text>
         <View style={styles.segments}>
@@ -254,10 +257,6 @@ const styles = StyleSheet.create({
   title: {
     fontSize: type.title,
     fontWeight: '700',
-  },
-  privacy: {
-    fontSize: type.body,
-    lineHeight: 24,
     marginBottom: space.sm,
   },
   section: {
