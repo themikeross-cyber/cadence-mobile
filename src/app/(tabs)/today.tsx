@@ -62,15 +62,13 @@ export default function TodayScreen() {
     if (!title) {
       return null;
     }
-    const dueDate = draft.scheduledTime ? `${dateKey}T${draft.scheduledTime}` : dateKey;
     try {
       const response = await apiFetch('/tasks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title,
-          dueDate,
-          scheduledTime: draft.scheduledTime,
+          dueDate: dateKey,
         }),
       });
       if (!response.ok) {
@@ -150,17 +148,20 @@ export default function TodayScreen() {
             ) : null}
             {lateTasks.length > 0 ? (
               <View style={styles.overdue}>
-                <Text style={[styles.section, { color: colors.text }]}>Overdue</Text>
+                <Text style={[styles.section, { color: colors.danger }]}>Overdue</Text>
                 {lateTasks.map((task) => (
                   <TaskRow
                     key={task.id}
                     task={task}
                     dateKey={task.scheduledDate}
-                    dateLabel={formatShortDate(task.scheduledDate)}
+                    dateLabel={`Due ${formatShortDate(task.scheduledDate)}`}
+                    overdue
                     onToggle={toggleServerTask}
                     onOpen={openTask}
                   />
                 ))}
+                <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                <Text style={[styles.section, { color: colors.text }]}>Today</Text>
               </View>
             ) : null}
           </View>
@@ -259,6 +260,9 @@ const styles = StyleSheet.create({
   overdue: {
     gap: space.md,
     marginBottom: space.lg,
+  },
+  divider: {
+    height: 1,
   },
   status: {
     alignItems: 'center',

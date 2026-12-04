@@ -193,14 +193,9 @@ export default function TaskDetailScreen() {
             {task.scheduledTime ? (
               <Row label="Time" value={formatScheduledTime(task.scheduledTime)} />
             ) : null}
-            <Row
-              label="Repeat"
-              value={
-                task.repeat === 'none'
-                  ? "Doesn't repeat"
-                  : repeatLabel(task.repeat, task.scheduledDate)
-              }
-            />
+            {task.repeat !== 'none' ? (
+              <Row label="Repeat" value={repeatLabel(task.repeat, task.scheduledDate)} />
+            ) : null}
             <Row label="Status" value={done ? 'Completed' : 'Not completed'} />
           </View>
           {task.repeat !== 'none' ? (

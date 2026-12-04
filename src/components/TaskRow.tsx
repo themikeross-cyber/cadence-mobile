@@ -26,12 +26,14 @@ export function TaskRow({
   onToggle,
   onOpen,
   dateLabel,
+  overdue = false,
 }: {
   task: Task;
   dateKey: string;
   onToggle: (id: string, dateKey: string) => void;
   onOpen: (id: string, dateKey: string) => void;
   dateLabel?: string;
+  overdue?: boolean;
 }) {
   const { colors } = useTheme();
   const { deleteServerTask } = useTasks();
@@ -83,7 +85,11 @@ export function TaskRow({
           <View
             style={[
               styles.card,
-              { backgroundColor: colors.surface, borderColor: colors.border },
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderLeftColor: overdue ? colors.danger : colors.border,
+              },
             ]}>
             <Pressable
               onPress={() => complete()}
@@ -112,14 +118,20 @@ export function TaskRow({
                 {task.title}
               </Text>
               {dateLabel ? (
-                <Text style={[styles.meta, { color: colors.muted }]}>{dateLabel}</Text>
+                <Text style={[styles.meta, { color: overdue ? colors.danger : colors.muted }]}>
+                  {dateLabel}
+                </Text>
               ) : null}
-              <Text style={[styles.meta, { color: colors.muted }]}>
-                {formatScheduledTime(task.scheduledTime)}
-                {task.repeat !== 'none'
-                  ? ` · ${task.repeat === 'daily' ? 'Daily' : 'Weekdays'}`
-                  : ''}
-              </Text>
+              {task.scheduledTime || task.repeat !== 'none' ? (
+                <Text style={[styles.meta, { color: colors.muted }]}>
+                  {[
+                    task.scheduledTime ? formatScheduledTime(task.scheduledTime) : '',
+                    task.repeat === 'daily' ? 'Daily' : task.repeat === 'weekdays' ? 'Weekdays' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              ) : null}
             </Pressable>
             <Pressable
               onPress={() => setDeleteOpen(true)}

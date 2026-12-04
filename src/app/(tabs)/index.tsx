@@ -73,17 +73,13 @@ export default function CalendarScreen() {
     if (!title) {
       return null;
     }
-    const dueDate = draft.scheduledTime
-      ? `${draft.scheduledDate}T${draft.scheduledTime}`
-      : draft.scheduledDate;
     try {
       const response = await apiFetch('/tasks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title,
-          dueDate,
-          scheduledTime: draft.scheduledTime,
+          dueDate: draft.scheduledDate,
         }),
       });
       if (!response.ok) {

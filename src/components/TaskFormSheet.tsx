@@ -17,16 +17,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { formatClock, formatShortDate } from '../data/dates';
-import type { RepeatRule, Task, TaskDraft } from '../data/types';
+import { formatShortDate } from '../data/dates';
+import type { Task, TaskDraft } from '../data/types';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, space, type } from '../theme/tokens';
-
-const REPEATS: Array<{ value: RepeatRule; label: string }> = [
-  { value: 'none', label: 'None' },
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekdays', label: 'Weekdays' },
-];
 
 export function TaskFormSheet({
   visible,
@@ -43,11 +37,6 @@ export function TaskFormSheet({
 }) {
   const { colors } = useTheme();
   const [title, setTitle] = useState('');
-  const [notes, setNotes] = useState('');
-  const [repeat, setRepeat] = useState<RepeatRule>('none');
-  const [hasTime, setHasTime] = useState(false);
-  const [hour, setHour] = useState(8);
-  const [minute, setMinute] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const wasVisible = useRef(false);
@@ -66,18 +55,6 @@ export function TaskFormSheet({
     wasVisible.current = true;
     setFormError(null);
     setTitle(task?.title ?? '');
-    setNotes(task?.notes ?? '');
-    setRepeat(task?.repeat ?? 'none');
-    if (task?.scheduledTime) {
-      const [savedHour, savedMinute] = task.scheduledTime.split(':').map(Number);
-      setHasTime(true);
-      setHour(savedHour);
-      setMinute(savedMinute);
-    } else {
-      setHasTime(false);
-      setHour(8);
-      setMinute(0);
-    }
     translateY.value = withTiming(0, { duration: 240 });
   }, [task, translateY, visible]);
 
@@ -114,12 +91,8 @@ export function TaskFormSheet({
     try {
       const result = await onSubmit({
         title: trimmed,
-        notes,
         scheduledDate: task?.scheduledDate ?? dateKey,
-        repeat,
-        scheduledTime: hasTime
-          ? `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
-          : undefined,
+        repeat: 'none',
       });
       if (typeof result === 'string' && result.trim()) {
         setFormError(result.trim());
@@ -166,69 +139,6 @@ export function TaskFormSheet({
                 { color: colors.text, backgroundColor: colors.background, borderColor: colors.border },
               ]}
             />
-            <TextInput
-              value={notes}
-              onChangeText={setNotes}
-              placeholder="Notes"
-              placeholderTextColor={colors.muted}
-              multiline
-              style={[
-                styles.input,
-                styles.notes,
-                { color: colors.text, backgroundColor: colors.background, borderColor: colors.border },
-              ]}
-            />
-            <View style={styles.repeatRow}>
-              {REPEATS.map((option) => {
-                const selected = repeat === option.value;
-                return (
-                  <Pressable
-                    key={option.value}
-                    onPress={() => setRepeat(option.value)}
-                    style={[
-                      styles.segment,
-                      {
-                        backgroundColor: selected ? colors.accent : colors.background,
-                        borderColor: colors.border,
-                      },
-                    ]}>
-                    <Text
-                      style={[
-                        styles.segmentLabel,
-                        { color: selected ? colors.onAccent : colors.text },
-                      ]}>
-                      {option.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <View style={styles.timeRow}>
-              <Pressable onPress={() => setHasTime((current) => !current)}>
-                <Text style={[styles.timeToggle, { color: colors.accent }]}>
-                  {hasTime ? 'Remove time' : 'Add a time'}
-                </Text>
-              </Pressable>
-              {hasTime ? (
-                <Text style={[styles.clock, { color: colors.text }]}>
-                  {formatClock(hour, minute)}
-                </Text>
-              ) : null}
-            </View>
-            {hasTime ? (
-              <View style={styles.steppers}>
-                <Stepper
-                  label="Hour"
-                  onMinus={() => setHour((current) => (current + 23) % 24)}
-                  onPlus={() => setHour((current) => (current + 1) % 24)}
-                />
-                <Stepper
-                  label="Minute"
-                  onMinus={() => setMinute((current) => (current + 55) % 60)}
-                  onPlus={() => setMinute((current) => (current + 5) % 60)}
-                />
-              </View>
-            ) : null}
             {formError ? (
               <Text style={[styles.formError, { color: colors.danger }]}>{formError}</Text>
             ) : null}
@@ -253,35 +163,6 @@ export function TaskFormSheet({
         </GestureDetector>
       </KeyboardAvoidingView>
     </Modal>
-  );
-}
-
-function Stepper({
-  label,
-  onMinus,
-  onPlus,
-}: {
-  label: string;
-  onMinus: () => void;
-  onPlus: () => void;
-}) {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.stepper}>
-      <Text style={[styles.stepperLabel, { color: colors.muted }]}>{label}</Text>
-      <View style={styles.stepperControls}>
-        <Pressable
-          onPress={onMinus}
-          style={[styles.step, { backgroundColor: colors.background }]}>
-          <Text style={[styles.stepLabel, { color: colors.text }]}>−</Text>
-        </Pressable>
-        <Pressable
-          onPress={onPlus}
-          style={[styles.step, { backgroundColor: colors.background }]}>
-          <Text style={[styles.stepLabel, { color: colors.text }]}>+</Text>
-        </Pressable>
-      </View>
-    </View>
   );
 }
 
@@ -332,63 +213,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     paddingVertical: 14,
     fontSize: type.body,
-  },
-  notes: {
-    minHeight: 80,
-    textAlignVertical: 'top',
-  },
-  repeatRow: {
-    flexDirection: 'row',
-    gap: space.sm,
-  },
-  segment: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: radius.control,
-    paddingVertical: space.md,
-    alignItems: 'center',
-  },
-  segmentLabel: {
-    fontSize: type.caption,
-    fontWeight: '700',
-  },
-  timeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  timeToggle: {
-    fontSize: type.body,
-    fontWeight: '600',
-  },
-  clock: {
-    fontSize: type.body,
-    fontWeight: '700',
-  },
-  steppers: {
-    flexDirection: 'row',
-    gap: space.md,
-  },
-  stepper: {
-    flex: 1,
-    gap: space.sm,
-  },
-  stepperLabel: {
-    fontSize: type.caption,
-  },
-  stepperControls: {
-    flexDirection: 'row',
-    gap: space.sm,
-  },
-  step: {
-    flex: 1,
-    borderRadius: radius.control,
-    alignItems: 'center',
-    paddingVertical: space.sm,
-  },
-  stepLabel: {
-    fontSize: type.title,
-    fontWeight: '600',
   },
   formError: {
     fontSize: type.body,
