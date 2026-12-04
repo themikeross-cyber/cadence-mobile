@@ -33,6 +33,7 @@ export default function TaskDetailScreen() {
     serverTasks,
     serverLoading,
     toggleServerTask,
+    updateServerTask,
     deleteServerTask,
     updateTask,
     setTaskImage,
@@ -55,6 +56,10 @@ export default function TaskDetailScreen() {
 
   function saveEdit(draft: TaskDraft) {
     if (!task) {
+      return;
+    }
+    if (serverTasks.some((item) => item.id === task.id)) {
+      updateServerTask(task.id, draft);
       return;
     }
     updateTask(task.id, draft);

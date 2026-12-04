@@ -40,6 +40,7 @@ type TaskContextValue = {
   refreshServerTasks: () => Promise<void>;
   rememberServerTask: (item: unknown) => boolean;
   toggleServerTask: (id: string, dateKey: string) => void;
+  updateServerTask: (id: string, draft: TaskDraft) => void;
   deleteServerTask: (id: string) => Promise<boolean>;
   clearError: () => void;
   addTask: (draft: TaskDraft) => void;
@@ -260,6 +261,55 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     })();
   }, [serverTasks]);
 
+  const updateServerTask = useCallback((id: string, draft: TaskDraft) => {
+    const snapshot = serverTasks.find((task) => task.id === id);
+    if (!snapshot) {
+      return;
+    }
+    const title = draft.title.trim();
+    setServerTasks((current) =>
+      current.map((task) =>
+        task.id === id
+          ? {
+              ...task,
+              title,
+              scheduledDate: draft.scheduledDate,
+            }
+          : task,
+      ),
+    );
+
+    void (async () => {
+      try {
+        const response = await apiFetch(`/tasks/${encodeURIComponent(id)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title }),
+        });
+        if (!response.ok) {
+          let message = 'Could not update the task.';
+          try {
+            const body = (await response.json()) as { error?: unknown };
+            if (typeof body.error === 'string' && body.error.trim()) {
+              message = body.error.trim();
+            }
+          } catch {
+            // The status is enough when the body is not JSON.
+          }
+          throw new Error(message);
+        }
+        setServerError(null);
+      } catch (error) {
+        setServerTasks((current) =>
+          current.map((task) => (task.id === id ? snapshot : task)),
+        );
+        setServerError(
+          error instanceof Error && error.message ? error.message : 'Could not update the task.',
+        );
+      }
+    })();
+  }, [serverTasks]);
+
   const deleteServerTask = useCallback((id: string) => {
     const snapshot = serverTasks.find((task) => task.id === id);
     if (!snapshot) {
@@ -315,6 +365,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       refreshServerTasks,
       rememberServerTask,
       toggleServerTask,
+      updateServerTask,
       deleteServerTask,
       clearError: () => setStorageError(null),
       addTask: (draft) => {
@@ -426,6 +477,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       refreshServerTasks,
       rememberServerTask,
       toggleServerTask,
+      updateServerTask,
       deleteServerTask,
     ],
   );
