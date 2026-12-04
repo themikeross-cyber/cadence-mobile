@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import {
   BottomTabBarHeightCallbackContext,
@@ -14,6 +14,9 @@ import {
 } from '../../components/Icons';
 import { RequireAuth } from '../../components/RequireAuth';
 import { useTheme } from '../../theme/ThemeProvider';
+import { space, type } from '../../theme/tokens';
+
+const SIDEBAR_ORDER = ['today', 'index', 'stats', 'settings'];
 
 function CadenceTabBar({
   state,
@@ -62,15 +65,76 @@ function CadenceTabBar({
   );
 }
 
+function CadenceSidebar({
+  state,
+  descriptors,
+  emitter,
+  navigateToTab,
+  insets,
+}: BottomTabBarProps) {
+  const { colors } = useTheme();
+  const routes = SIDEBAR_ORDER.flatMap((name) => {
+    const route = state.routes.find((item) => item.name === name);
+    return route ? [route] : [];
+  });
+
+  return (
+    <View
+      style={[
+        styles.sidebar,
+        {
+          backgroundColor: colors.surface,
+          borderRightColor: colors.border,
+          paddingTop: insets.top + space.lg,
+          paddingBottom: insets.bottom + space.md,
+        },
+      ]}>
+      <Text style={[styles.sidebarBrand, { color: colors.text }]}>Cadence</Text>
+      {routes.map((route) => {
+        const focused = state.routes[state.index]?.key === route.key;
+        const { options } = descriptors[route.key];
+        const color = focused ? colors.accent : colors.muted;
+        const label = options.title ?? route.name;
+
+        return (
+          <Pressable
+            key={route.key}
+            accessibilityRole="button"
+            accessibilityState={focused ? { selected: true } : {}}
+            onPress={() => {
+              const event = emitter.emit({
+                type: 'tabPress',
+                target: route.key,
+                canPreventDefault: true,
+              });
+              if (!focused && !event.defaultPrevented) {
+                navigateToTab(route.key);
+              }
+            }}
+            style={styles.sidebarItem}>
+            {options.tabBarIcon?.({ focused, color, size: 24 })}
+            <Text style={[styles.sidebarLabel, { color }]}>{label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export default function TabLayout() {
   const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const sidebar = Platform.OS === 'web' && width >= 1024;
 
   return (
     <RequireAuth>
     <Tabs
-      tabBar={(props) => <CadenceTabBar {...props} />}
+      tabBar={(props) =>
+        sidebar ? <CadenceSidebar {...props} /> : <CadenceTabBar {...props} />
+      }
       screenOptions={{
         headerShown: false,
+        tabBarPosition: sidebar ? 'left' : 'bottom',
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
@@ -132,6 +196,27 @@ const styles = StyleSheet.create({
   },
   tabLabel: {
     fontSize: 11,
+    fontWeight: '600',
+  },
+  sidebar: {
+    width: 220,
+    borderRightWidth: 1,
+  },
+  sidebarBrand: {
+    fontSize: type.title,
+    fontWeight: '700',
+    paddingHorizontal: space.lg,
+    marginBottom: space.lg,
+  },
+  sidebarItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingVertical: space.md,
+    paddingHorizontal: space.lg,
+  },
+  sidebarLabel: {
+    fontSize: type.body,
     fontWeight: '600',
   },
 });
