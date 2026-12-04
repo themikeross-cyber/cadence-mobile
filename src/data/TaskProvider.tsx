@@ -13,6 +13,7 @@ import {
   scheduleDailyReminder,
   syncTaskNotifications,
 } from '../notifications';
+import { apiFetch } from './apiFetch';
 import { fetchServerTasks, taskFromApi } from './serverTasks';
 import { loadStore, saveSettings, saveTasks } from './storage';
 import {
@@ -171,21 +172,54 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const toggleServerTask = useCallback((id: string, dateKey: string) => {
+    const snapshot = serverTasks.find((task) => task.id === id);
+    if (!snapshot) {
+      return;
+    }
+    const done = !snapshot.completedDates.includes(dateKey);
     setServerTasks((current) =>
-      current.map((task) => {
-        if (task.id !== id) {
-          return task;
-        }
-        const completed = task.completedDates.includes(dateKey);
-        return {
-          ...task,
-          completedDates: completed
-            ? task.completedDates.filter((date) => date !== dateKey)
-            : [...task.completedDates, dateKey],
-        };
-      }),
+      current.map((task) =>
+        task.id === id
+          ? {
+              ...task,
+              completedDates: done
+                ? [...task.completedDates, dateKey]
+                : task.completedDates.filter((date) => date !== dateKey),
+            }
+          : task,
+      ),
     );
-  }, []);
+
+    void (async () => {
+      try {
+        const response = await apiFetch(`/tasks/${encodeURIComponent(id)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ done }),
+        });
+        if (!response.ok) {
+          let message = 'Could not update the task.';
+          try {
+            const body = (await response.json()) as { error?: unknown };
+            if (typeof body.error === 'string' && body.error.trim()) {
+              message = body.error.trim();
+            }
+          } catch {
+            // The status is enough when the body is not JSON.
+          }
+          throw new Error(message);
+        }
+        setServerError(null);
+      } catch (error) {
+        setServerTasks((current) =>
+          current.map((task) => (task.id === id ? snapshot : task)),
+        );
+        setServerError(
+          error instanceof Error && error.message ? error.message : 'Could not update the task.',
+        );
+      }
+    })();
+  }, [serverTasks]);
 
   const value = useMemo<TaskContextValue>(
     () => ({
