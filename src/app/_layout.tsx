@@ -6,6 +6,7 @@ import * as Notifications from 'expo-notifications';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import '../data/installPrompt';
 import { TaskProvider, useTasks } from '../data/TaskProvider';
 import { scheduleDailyReminder } from '../notifications';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';

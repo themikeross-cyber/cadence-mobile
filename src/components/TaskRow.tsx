@@ -1,5 +1,6 @@
-import { useEffect, useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { useEffect, useMemo, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   FadeInDown,
@@ -10,10 +11,12 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { formatScheduledTime, isCompleteOn } from '../data/dates';
+import { useTasks } from '../data/TaskProvider';
 import type { Task } from '../data/types';
-import { hapticComplete } from '../haptics';
+import { hapticComplete, hapticDelete } from '../haptics';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, space, type } from '../theme/tokens';
+import { ConfirmDialog } from './ConfirmDialog';
 
 const SWIPE_THRESHOLD = 96;
 
@@ -29,6 +32,8 @@ export function TaskRow({
   onOpen: (id: string, dateKey: string) => void;
 }) {
   const { colors } = useTheme();
+  const { deleteServerTask } = useTasks();
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const done = isCompleteOn(task, dateKey);
   const translateX = useSharedValue(0);
   const checkScale = useSharedValue(done ? 1 : 0.82);
@@ -69,51 +74,80 @@ export function TaskRow({
   }));
 
   return (
-    <GestureDetector gesture={pan}>
-      <Animated.View entering={FadeInDown.duration(220)}>
-        <Animated.View style={animatedStyle}>
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}>
-          <Pressable
-            onPress={() => complete()}
-            style={styles.checkHit}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: done }}>
-            <Animated.View
-              style={[
-                styles.check,
-                checkStyle,
-                {
-                  borderColor: done ? colors.accent : colors.muted,
-                  backgroundColor: done ? colors.accent : 'transparent',
-                },
-              ]}>
-              {done ? <View style={styles.tick} /> : null}
-            </Animated.View>
-          </Pressable>
-          <Pressable onPress={() => onOpen(task.id, dateKey)} style={styles.body}>
-            <Text
-              style={[
-                styles.title,
-                { color: done ? colors.muted : colors.text },
-                done && styles.doneTitle,
-              ]}>
-              {task.title}
-            </Text>
-            <Text style={[styles.meta, { color: colors.muted }]}>
-              {formatScheduledTime(task.scheduledTime)}
-              {task.repeat !== 'none'
-                ? ` · ${task.repeat === 'daily' ? 'Daily' : 'Weekdays'}`
-                : ''}
-            </Text>
-          </Pressable>
-        </View>
+    <>
+      <GestureDetector gesture={pan}>
+        <Animated.View entering={FadeInDown.duration(220)}>
+          <Animated.View style={animatedStyle}>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}>
+            <Pressable
+              onPress={() => complete()}
+              style={styles.checkHit}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: done }}>
+              <Animated.View
+                style={[
+                  styles.check,
+                  checkStyle,
+                  {
+                    borderColor: done ? colors.accent : colors.muted,
+                    backgroundColor: done ? colors.accent : 'transparent',
+                  },
+                ]}>
+                {done ? <View style={styles.tick} /> : null}
+              </Animated.View>
+            </Pressable>
+            <Pressable onPress={() => onOpen(task.id, dateKey)} style={styles.body}>
+              <Text
+                style={[
+                  styles.title,
+                  { color: done ? colors.muted : colors.text },
+                  done && styles.doneTitle,
+                ]}>
+                {task.title}
+              </Text>
+              <Text style={[styles.meta, { color: colors.muted }]}>
+                {formatScheduledTime(task.scheduledTime)}
+                {task.repeat !== 'none'
+                  ? ` · ${task.repeat === 'daily' ? 'Daily' : 'Weekdays'}`
+                  : ''}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setDeleteOpen(true)}
+              style={styles.deleteHit}
+              accessibilityRole="button"
+              accessibilityLabel="Delete task">
+              {Platform.OS === 'web' ? (
+                <Text style={[styles.deleteMark, { color: colors.danger }]}>✕</Text>
+              ) : (
+                <SymbolView
+                  name={{ ios: 'trash', android: 'delete', web: 'delete' }}
+                  size={18}
+                  tintColor={colors.danger}
+                />
+              )}
+            </Pressable>
+          </View>
+          </Animated.View>
         </Animated.View>
-      </Animated.View>
-    </GestureDetector>
+      </GestureDetector>
+      <ConfirmDialog
+        visible={deleteOpen}
+        title="Delete this task?"
+        message="This permanently deletes the task."
+        confirmLabel="Delete"
+        onCancel={() => setDeleteOpen(false)}
+        onConfirm={() => {
+          setDeleteOpen(false);
+          hapticDelete();
+          deleteServerTask(task.id);
+        }}
+      />
+    </>
   );
 }
 
@@ -123,7 +157,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     borderWidth: 1,
     paddingVertical: space.md,
-    paddingRight: space.lg,
+    paddingRight: space.xs,
     paddingLeft: space.sm,
     flexDirection: 'row',
     alignItems: 'center',
@@ -134,6 +168,17 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  deleteHit: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deleteMark: {
+    fontSize: 18,
+    lineHeight: 18,
+    fontWeight: '600',
   },
   check: {
     width: 22,

@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '../../components/EmptyState';
+import { InstallBanner } from '../../components/InstallBanner';
 import { WeatherPanel } from '../../components/WeatherPanel';
 import { ProgressRing } from '../../components/ProgressRing';
 import { TaskFormSheet } from '../../components/TaskFormSheet';
@@ -120,6 +121,7 @@ export default function TodayScreen() {
         ]}
         ListHeaderComponent={
           <View>
+            <InstallBanner />
             <Text style={[styles.brand, { color: colors.muted }]}>Today</Text>
             <Text style={[styles.title, { color: colors.text }]}>What matters now</Text>
             <Text style={[styles.reloadHint, { color: colors.muted }]}>

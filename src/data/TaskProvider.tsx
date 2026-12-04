@@ -37,6 +37,7 @@ type TaskContextValue = {
   reloadServerTasks: (signal?: AbortSignal) => Promise<void>;
   rememberServerTask: (item: unknown) => boolean;
   toggleServerTask: (id: string, dateKey: string) => void;
+  deleteServerTask: (id: string) => void;
   clearError: () => void;
   addTask: (draft: TaskDraft) => void;
   updateTask: (id: string, draft: TaskDraft) => void;
@@ -221,6 +222,44 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     })();
   }, [serverTasks]);
 
+  const deleteServerTask = useCallback((id: string) => {
+    const snapshot = serverTasks.find((task) => task.id === id);
+    if (!snapshot) {
+      return;
+    }
+    pendingServerTasks.current.delete(id);
+    setServerTasks((current) => current.filter((task) => task.id !== id));
+
+    void (async () => {
+      try {
+        const response = await apiFetch(`/tasks/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+        });
+        if (!response.ok) {
+          let message = 'Could not delete the task.';
+          try {
+            const body = (await response.json()) as { error?: unknown };
+            if (typeof body.error === 'string' && body.error.trim()) {
+              message = body.error.trim();
+            }
+          } catch {
+            // The status is enough when the body is not JSON.
+          }
+          throw new Error(message);
+        }
+        setServerError(null);
+      } catch (error) {
+        pendingServerTasks.current.set(id, snapshot);
+        setServerTasks((current) =>
+          current.some((task) => task.id === id) ? current : [snapshot, ...current],
+        );
+        setServerError(
+          error instanceof Error && error.message ? error.message : 'Could not delete the task.',
+        );
+      }
+    })();
+  }, [serverTasks]);
+
   const value = useMemo<TaskContextValue>(
     () => ({
       ready,
@@ -235,6 +274,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       reloadServerTasks,
       rememberServerTask,
       toggleServerTask,
+      deleteServerTask,
       clearError: () => setStorageError(null),
       addTask: (draft) => {
         const task: Task = {
@@ -344,6 +384,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       reloadServerTasks,
       rememberServerTask,
       toggleServerTask,
+      deleteServerTask,
     ],
   );
 
