@@ -100,9 +100,9 @@ export default function TaskDetailScreen() {
       {task && dateKey ? (
         <ScrollView contentContainerStyle={styles.content}>
           <Text style={[styles.title, { color: colors.text }]}>{task.title}</Text>
-          <Text style={[styles.body, { color: colors.muted }]}>
-            {task.notes?.trim() ? task.notes : 'No notes yet'}
-          </Text>
+          {task.notes?.trim() ? (
+            <Text style={[styles.body, { color: colors.muted }]}>{task.notes}</Text>
+          ) : null}
           {taskId ? (
             <TaskPhoto taskId={taskId} imageUrl={imageUrl} onUploaded={rememberImage} />
           ) : null}
@@ -111,14 +111,28 @@ export default function TaskDetailScreen() {
               styles.card,
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}>
-            <Row label="Time" value={formatScheduledTime(task.scheduledTime)} />
-            <Row label="Repeat" value={repeatLabel(task.repeat, task.scheduledDate)} />
+            <Row label="Due" value={formatShortDate(task.scheduledDate)} />
+            {task.scheduledTime ? (
+              <Row label="Time" value={formatScheduledTime(task.scheduledTime)} />
+            ) : null}
+            <Row
+              label="Repeat"
+              value={
+                task.repeat === 'none'
+                  ? "Doesn't repeat"
+                  : repeatLabel(task.repeat, task.scheduledDate)
+              }
+            />
             <Row label="Status" value={done ? 'Completed' : 'Not completed'} />
           </View>
-          <Text style={[styles.section, { color: colors.text }]}>Assigned days</Text>
-          <Text style={[styles.body, { color: colors.muted }]}>
-            {upcomingDates(task).map(formatShortDate).join('  ·  ')}
-          </Text>
+          {task.repeat !== 'none' ? (
+            <>
+              <Text style={[styles.section, { color: colors.text }]}>Assigned days</Text>
+              <Text style={[styles.body, { color: colors.muted }]}>
+                {upcomingDates(task).map(formatShortDate).join('  ·  ')}
+              </Text>
+            </>
+          ) : null}
           <Pressable
             onPress={() => {
               if (!done) {
