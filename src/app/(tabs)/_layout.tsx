@@ -1,6 +1,6 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Redirect, Tabs } from 'expo-router';
+import { Tabs } from 'expo-router';
 import {
   BottomTabBarHeightCallbackContext,
   type BottomTabBarProps,
@@ -13,7 +13,7 @@ import {
   TodayIcon,
 } from '../../components/Icons';
 import { QuoteOfTheDay } from '../../components/QuoteOfTheDay';
-import { loadAuthToken } from '../../data/authToken';
+import { RequireAuth } from '../../components/RequireAuth';
 import { useTheme } from '../../theme/ThemeProvider';
 
 function CadenceTabBar({
@@ -66,34 +66,9 @@ function CadenceTabBar({
 
 export default function TabLayout() {
   const { colors } = useTheme();
-  const [allowed, setAllowed] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    loadAuthToken()
-      .then((token) => {
-        if (active) {
-          setAllowed(Boolean(token));
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setAllowed(false);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (allowed === null) {
-    return <View style={[styles.checking, { backgroundColor: colors.background }]} />;
-  }
-  if (!allowed) {
-    return <Redirect href="/login" />;
-  }
 
   return (
+    <RequireAuth>
     <Tabs
       tabBar={(props) => <CadenceTabBar {...props} />}
       screenOptions={{
@@ -139,13 +114,11 @@ export default function TabLayout() {
         }}
       />
     </Tabs>
+    </RequireAuth>
   );
 }
 
 const styles = StyleSheet.create({
-  checking: {
-    flex: 1,
-  },
   tabs: {
     flexDirection: 'row',
     borderTopWidth: 1,

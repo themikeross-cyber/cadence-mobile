@@ -4,6 +4,7 @@ import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { RequireAuth } from '../../components/RequireAuth';
 import { TaskFormSheet } from '../../components/TaskFormSheet';
 import { apiFetch, resolveApiUrl } from '../../data/apiFetch';
 import {
@@ -91,6 +92,7 @@ export default function TaskDetailScreen() {
   const missing = !task && ready && !serverLoading;
 
   return (
+    <RequireAuth>
     <SafeAreaView
       edges={['bottom']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -191,6 +193,7 @@ export default function TaskDetailScreen() {
         onSubmit={saveEdit}
       />
     </SafeAreaView>
+    </RequireAuth>
   );
 }
 
