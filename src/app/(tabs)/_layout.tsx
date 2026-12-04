@@ -14,9 +14,13 @@ import {
 } from '../../components/Icons';
 import { RequireAuth } from '../../components/RequireAuth';
 import { useTheme } from '../../theme/ThemeProvider';
-import { space, type } from '../../theme/tokens';
+import { radius, space, type } from '../../theme/tokens';
 
 const SIDEBAR_ORDER = ['today', 'index', 'stats', 'settings'];
+
+export const unstable_settings = {
+  anchor: 'today',
+};
 
 function CadenceTabBar({
   state,
@@ -86,7 +90,9 @@ function CadenceSidebar({
           backgroundColor: colors.surface,
           borderRightColor: colors.border,
           paddingTop: insets.top + space.lg,
-          paddingBottom: insets.bottom + space.md,
+          paddingRight: space.lg,
+          paddingBottom: insets.bottom + space.lg,
+          paddingLeft: insets.left + space.lg,
         },
       ]}>
       <Text style={[styles.sidebarBrand, { color: colors.text }]}>Cadence</Text>
@@ -111,7 +117,10 @@ function CadenceSidebar({
                 navigateToTab(route.key);
               }
             }}
-            style={styles.sidebarItem}>
+            style={[
+              styles.sidebarItem,
+              focused ? { backgroundColor: `${colors.accent}24` } : null,
+            ]}>
             {options.tabBarIcon?.({ focused, color, size: 24 })}
             <Text style={[styles.sidebarLabel, { color }]}>{label}</Text>
           </Pressable>
@@ -149,17 +158,17 @@ export default function TabLayout() {
         sceneStyle: { backgroundColor: colors.background },
       }}>
       <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Calendar',
-          tabBarIcon: ({ color }) => <CalendarIcon color={color} />,
-        }}
-      />
-      <Tabs.Screen
         name="today"
         options={{
           title: 'Today',
           tabBarIcon: ({ color }) => <TodayIcon color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="index"
+        options={{
+          title: 'Calendar',
+          tabBarIcon: ({ color }) => <CalendarIcon color={color} />,
         }}
       />
       <Tabs.Screen
@@ -205,15 +214,15 @@ const styles = StyleSheet.create({
   sidebarBrand: {
     fontSize: type.title,
     fontWeight: '700',
-    paddingHorizontal: space.lg,
     marginBottom: space.lg,
   },
   sidebarItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    paddingVertical: space.md,
-    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.md,
+    borderRadius: radius.control,
   },
   sidebarLabel: {
     fontSize: type.body,
