@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -39,7 +39,7 @@ export function TaskFormSheet({
   dateKey: string;
   task?: Task | null;
   onClose: () => void;
-  onSubmit: (draft: TaskDraft) => void;
+  onSubmit: (draft: TaskDraft) => void | Promise<string | null | void>;
 }) {
   const { colors } = useTheme();
   const [title, setTitle] = useState('');
@@ -48,12 +48,23 @@ export function TaskFormSheet({
   const [hasTime, setHasTime] = useState(false);
   const [hour, setHour] = useState(8);
   const [minute, setMinute] = useState(0);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const wasVisible = useRef(false);
   const translateY = useSharedValue(480);
 
   useEffect(() => {
     if (!visible) {
+      wasVisible.current = false;
+      setFormError(null);
+      setSaving(false);
       return;
     }
+    if (wasVisible.current) {
+      return;
+    }
+    wasVisible.current = true;
+    setFormError(null);
     setTitle(task?.title ?? '');
     setNotes(task?.notes ?? '');
     setRepeat(task?.repeat ?? 'none');
@@ -93,21 +104,33 @@ export function TaskFormSheet({
     transform: [{ translateY: translateY.value }],
   }));
 
-  function submit() {
+  async function submit() {
     const trimmed = title.trim();
-    if (!trimmed) {
+    if (!trimmed || saving) {
       return;
     }
-    onSubmit({
-      title: trimmed,
-      notes,
-      scheduledDate: task?.scheduledDate ?? dateKey,
-      repeat,
-      scheduledTime: hasTime
-        ? `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
-        : undefined,
-    });
-    close();
+    setSaving(true);
+    setFormError(null);
+    try {
+      const result = await onSubmit({
+        title: trimmed,
+        notes,
+        scheduledDate: task?.scheduledDate ?? dateKey,
+        repeat,
+        scheduledTime: hasTime
+          ? `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+          : undefined,
+      });
+      if (typeof result === 'string' && result.trim()) {
+        setFormError(result.trim());
+        return;
+      }
+      close();
+    } catch {
+      setFormError('Could not reach the server.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -206,18 +229,24 @@ export function TaskFormSheet({
                 />
               </View>
             ) : null}
+            {formError ? (
+              <Text style={[styles.formError, { color: colors.danger }]}>{formError}</Text>
+            ) : null}
             <Pressable
-              disabled={title.trim() === ''}
-              onPress={submit}
+              disabled={saving || title.trim() === ''}
+              onPress={() => {
+                void submit();
+              }}
               style={({ pressed }) => [
                 styles.save,
                 {
-                  backgroundColor: title.trim() === '' ? colors.border : colors.accent,
+                  backgroundColor:
+                    saving || title.trim() === '' ? colors.border : colors.accent,
                   opacity: pressed ? 0.86 : 1,
                 },
               ]}>
               <Text style={[styles.saveLabel, { color: colors.onAccent }]}>
-                {task ? 'Save changes' : 'Add task'}
+                {saving ? 'Saving...' : task ? 'Save changes' : 'Add task'}
               </Text>
             </Pressable>
           </Animated.View>
@@ -360,6 +389,10 @@ const styles = StyleSheet.create({
   stepLabel: {
     fontSize: type.title,
     fontWeight: '600',
+  },
+  formError: {
+    fontSize: type.body,
+    lineHeight: 24,
   },
   save: {
     borderRadius: radius.control,

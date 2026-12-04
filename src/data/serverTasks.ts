@@ -51,7 +51,7 @@ function readPage(body: unknown) {
   return { list: [] as unknown[], total: 0 };
 }
 
-function isNetworkFailure(error: unknown) {
+export function isNetworkFailure(error: unknown) {
   if (error instanceof Error && error.name === 'AbortError') {
     return false;
   }

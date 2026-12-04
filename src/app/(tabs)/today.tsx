@@ -17,7 +17,7 @@ import { WeatherPanel } from '../../components/WeatherPanel';
 import { ProgressRing } from '../../components/ProgressRing';
 import { TaskFormSheet } from '../../components/TaskFormSheet';
 import { TaskRow } from '../../components/TaskRow';
-import { postTask } from '../../data/apiFetch';
+import { apiFetch } from '../../data/apiFetch';
 import { isCompleteOn, tasksOnDate, todayKey } from '../../data/dates';
 import { useTasks } from '../../data/TaskProvider';
 import type { TaskDraft } from '../../data/types';
@@ -43,7 +43,6 @@ export default function TodayScreen() {
   const complete = dayTasks.filter((task) => isCompleteOn(task, dateKey)).length;
   const skipped = settings.skippedDays.includes(dateKey);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -60,41 +59,38 @@ export default function TodayScreen() {
   async function saveTask(draft: TaskDraft) {
     const title = draft.title.trim();
     if (!title) {
-      return;
+      return null;
     }
-    setCreateError(null);
     const dueDate = draft.scheduledTime ? `${dateKey}T${draft.scheduledTime}` : dateKey;
     try {
-      const response = await postTask({
-        title,
-        dueDate,
-        scheduledTime: draft.scheduledTime,
+      const response = await apiFetch('/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title,
+          dueDate,
+          scheduledTime: draft.scheduledTime,
+        }),
       });
       if (!response.ok) {
-        const raw = await response.text();
-        console.log(response);
-        console.log(raw);
-        let message = raw.trim();
+        let message = 'Could not save the task.';
         try {
-          const parsed = JSON.parse(raw) as { error?: unknown; message?: unknown };
-          if (typeof parsed.error === 'string' && parsed.error.trim()) {
-            message = parsed.error.trim();
-          } else if (typeof parsed.message === 'string' && parsed.message.trim()) {
-            message = parsed.message.trim();
+          const body = (await response.json()) as { error?: unknown };
+          if (typeof body.error === 'string' && body.error.trim()) {
+            message = body.error.trim();
           }
         } catch {
-          // The body is not JSON, so the raw text is the message.
+          // The body is not JSON, so the fallback sentence is the message.
         }
-        setCreateError(`${response.status}${message ? ` ${message}` : ''}`);
-        return;
+        return message;
       }
       const saved = await response.json();
       if (!rememberServerTask(saved)) {
         await reloadServerTasks();
       }
-    } catch (error) {
-      console.log(error);
-      setCreateError('Could not reach the server.');
+      return null;
+    } catch {
+      return 'Could not reach the server.';
     }
   }
 
@@ -150,9 +146,6 @@ export default function TodayScreen() {
               <Text style={[styles.hint, { color: colors.muted }]}>
                 Swipe a task right to complete it.
               </Text>
-            ) : null}
-            {createError ? (
-              <Text style={[styles.createError, { color: colors.danger }]}>{createError}</Text>
             ) : null}
           </View>
         }
@@ -241,10 +234,6 @@ const styles = StyleSheet.create({
   },
   hint: {
     fontSize: type.caption,
-    marginBottom: space.md,
-  },
-  createError: {
-    fontSize: type.body,
     marginBottom: space.md,
   },
   status: {

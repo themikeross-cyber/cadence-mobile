@@ -16,7 +16,7 @@ import {
 } from '../notifications';
 import { apiFetch } from './apiFetch';
 import { loadAuthToken } from './authToken';
-import { fetchServerTasks, taskFromApi } from './serverTasks';
+import { fetchServerTasks, isNetworkFailure, taskFromApi } from './serverTasks';
 import { loadStore, saveSettings, saveTasks } from './storage';
 import {
   defaultSettings,
@@ -40,7 +40,7 @@ type TaskContextValue = {
   refreshServerTasks: () => Promise<void>;
   rememberServerTask: (item: unknown) => boolean;
   toggleServerTask: (id: string, dateKey: string) => void;
-  updateServerTask: (id: string, draft: TaskDraft) => void;
+  updateServerTask: (id: string, draft: TaskDraft) => Promise<string | null>;
   deleteServerTask: (id: string) => Promise<boolean>;
   clearError: () => void;
   addTask: (draft: TaskDraft) => void;
@@ -264,7 +264,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   const updateServerTask = useCallback((id: string, draft: TaskDraft) => {
     const snapshot = serverTasks.find((task) => task.id === id);
     if (!snapshot) {
-      return;
+      return Promise.resolve<string | null>(null);
     }
     const title = draft.title.trim();
     setServerTasks((current) =>
@@ -279,7 +279,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       ),
     );
 
-    void (async () => {
+    return (async () => {
       try {
         const response = await apiFetch(`/tasks/${encodeURIComponent(id)}`, {
           method: 'PUT',
@@ -294,18 +294,23 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
               message = body.error.trim();
             }
           } catch {
-            // The status is enough when the body is not JSON.
+            // The body is not JSON, so the fallback sentence is the message.
           }
           throw new Error(message);
         }
         setServerError(null);
+        return null;
       } catch (error) {
         setServerTasks((current) =>
           current.map((task) => (task.id === id ? snapshot : task)),
         );
-        setServerError(
-          error instanceof Error && error.message ? error.message : 'Could not update the task.',
-        );
+        const message = isNetworkFailure(error)
+          ? 'Could not reach the server.'
+          : error instanceof Error && error.message.trim()
+            ? error.message.trim()
+            : 'Could not update the task.';
+        setServerError(message);
+        return message;
       }
     })();
   }, [serverTasks]);

@@ -55,15 +55,15 @@ export default function TaskDetailScreen() {
     setImageUrl(task?.imageUrl ? resolveApiUrl(task.imageUrl) : null);
   }, [task?.id, task?.imageUrl]);
 
-  function saveEdit(draft: TaskDraft) {
+  async function saveEdit(draft: TaskDraft) {
     if (!task) {
-      return;
+      return 'Could not update the task.';
     }
     if (serverTasks.some((item) => item.id === task.id)) {
-      updateServerTask(task.id, draft);
-      return;
+      return updateServerTask(task.id, draft);
     }
     updateTask(task.id, draft);
+    return null;
   }
 
   async function confirmDelete() {
