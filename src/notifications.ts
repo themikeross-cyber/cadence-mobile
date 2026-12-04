@@ -60,7 +60,7 @@ async function askForNotificationAccess(): Promise<NotificationAccess> {
       channelReady,
       message: result.canAskAgain
         ? 'Tap here and allow notifications so reminders can reach your phone.'
-        : 'Notifications are blocked for Expo Go. Enable them in your phone settings.',
+        : 'Notifications are blocked. Enable them in your phone settings.',
     };
   }
 

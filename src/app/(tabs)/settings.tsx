@@ -1,17 +1,8 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ScreenColumn } from '../../components/ScreenColumn';
 import { clearAuthToken } from '../../data/authToken';
 import { formatClock } from '../../data/dates';
@@ -28,7 +19,7 @@ const THEMES: Array<{ value: ThemeChoice; label: string }> = [
 
 export default function SettingsScreen() {
   const { colors } = useTheme();
-  const { settings, setTheme, setReminder, clearReminder, exportData, clearData } = useTasks();
+  const { settings, setTheme, setReminder, clearReminder } = useTasks();
   const [hour, setHour] = useState(settings.reminderHour);
   const [minute, setMinute] = useState(settings.reminderMinute);
 
@@ -37,9 +28,6 @@ export default function SettingsScreen() {
     setMinute(settings.reminderMinute);
   }, [settings.reminderHour, settings.reminderMinute]);
   const [message, setMessage] = useState<string | null>(null);
-  const [exportOpen, setExportOpen] = useState(false);
-  const [exported, setExported] = useState('');
-  const [clearOpen, setClearOpen] = useState(false);
 
   async function saveReminder() {
     try {
@@ -47,7 +35,7 @@ export default function SettingsScreen() {
       setMessage(result);
     } catch (error) {
       console.log('Could not schedule the reminder.', error);
-      setMessage('Could not schedule the reminder. Allow notifications for Expo Go and try again.');
+      setMessage('Could not schedule the reminder. Allow notifications and try again.');
     }
   }
 
@@ -108,62 +96,55 @@ export default function SettingsScreen() {
           })}
         </View>
 
-        <Text style={[styles.section, { color: colors.text }]}>Reminder</Text>
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}>
-          <Text style={[styles.clock, { color: colors.text }]}>
-            {formatClock(hour, minute)}
+        {Platform.OS === 'web' ? (
+          <Text style={[styles.message, { color: colors.muted }]}>
+            Reminders work on your phone.
           </Text>
-          <View style={styles.steppers}>
-            <TimeStep
-              label="Hour"
-              onMinus={() => setHour((current) => (current + 23) % 24)}
-              onPlus={() => setHour((current) => (current + 1) % 24)}
-            />
-            <TimeStep
-              label="Minute"
-              onMinus={() => setMinute((current) => (current + 55) % 60)}
-              onPlus={() => setMinute((current) => (current + 5) % 60)}
-            />
-          </View>
-          <Pressable
-            onPress={saveReminder}
-            style={[styles.save, { backgroundColor: colors.accent }]}>
-            <Text style={[styles.saveLabel, { color: colors.onAccent }]}>
-              Save reminder
-            </Text>
-          </Pressable>
-          {settings.reminderEnabled ? (
-            <Pressable onPress={removeReminder} style={styles.remove}>
-              <Text style={[styles.removeLabel, { color: colors.danger }]}>
-                Remove reminder
+        ) : (
+          <>
+            <Text style={[styles.section, { color: colors.text }]}>Reminder</Text>
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}>
+              <Text style={[styles.clock, { color: colors.text }]}>
+                {formatClock(hour, minute)}
               </Text>
-            </Pressable>
-          ) : (
-            <Text style={[styles.message, { color: colors.muted }]}>No daily reminder.</Text>
-          )}
-          {message ? (
-            <Text style={[styles.message, { color: colors.muted }]}>{message}</Text>
-          ) : null}
-        </View>
-
-        <Text style={[styles.section, { color: colors.text }]}>Your data</Text>
-        <Pressable
-          onPress={() => {
-            setExported(exportData());
-            setExportOpen(true);
-          }}
-          style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={[styles.rowLabel, { color: colors.text }]}>Export</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setClearOpen(true)}
-          style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={[styles.rowLabel, { color: colors.danger }]}>Clear tasks</Text>
-        </Pressable>
+              <View style={styles.steppers}>
+                <TimeStep
+                  label="Hour"
+                  onMinus={() => setHour((current) => (current + 23) % 24)}
+                  onPlus={() => setHour((current) => (current + 1) % 24)}
+                />
+                <TimeStep
+                  label="Minute"
+                  onMinus={() => setMinute((current) => (current + 55) % 60)}
+                  onPlus={() => setMinute((current) => (current + 5) % 60)}
+                />
+              </View>
+              <Pressable
+                onPress={saveReminder}
+                style={[styles.save, { backgroundColor: colors.accent }]}>
+                <Text style={[styles.saveLabel, { color: colors.onAccent }]}>
+                  Save reminder
+                </Text>
+              </Pressable>
+              {settings.reminderEnabled ? (
+                <Pressable onPress={removeReminder} style={styles.remove}>
+                  <Text style={[styles.removeLabel, { color: colors.danger }]}>
+                    Remove reminder
+                  </Text>
+                </Pressable>
+              ) : (
+                <Text style={[styles.message, { color: colors.muted }]}>No daily reminder.</Text>
+              )}
+              {message ? (
+                <Text style={[styles.message, { color: colors.muted }]}>{message}</Text>
+              ) : null}
+            </View>
+          </>
+        )}
 
         <Pressable
           onPress={() => void signOut()}
@@ -171,42 +152,6 @@ export default function SettingsScreen() {
           <Text style={[styles.signOutLabel, { color: colors.muted }]}>Sign out</Text>
         </Pressable>
       </ScrollView>
-
-      <ConfirmDialog
-        visible={clearOpen}
-        title="Clear tasks?"
-        message="This removes every task and skipped day on this device. Your theme and reminder stay."
-        confirmLabel="Clear"
-        onCancel={() => setClearOpen(false)}
-        onConfirm={() => {
-          setClearOpen(false);
-          clearData();
-        }}
-      />
-
-      <Modal visible={exportOpen} transparent animationType="fade">
-        <View style={[styles.exportBackdrop, { backgroundColor: colors.overlay }]}>
-          <View
-            style={[
-              styles.exportCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}>
-            <Text style={[styles.section, { color: colors.text }]}>Export</Text>
-            <TextInput
-              value={exported}
-              editable={false}
-              multiline
-              style={[
-                styles.exportInput,
-                { color: colors.text, backgroundColor: colors.background, borderColor: colors.border },
-              ]}
-            />
-            <Pressable onPress={() => setExportOpen(false)}>
-              <Text style={[styles.saveLabel, { color: colors.accent }]}>Done</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
     </ScreenColumn>
   );
@@ -358,24 +303,5 @@ const styles = StyleSheet.create({
   signOutLabel: {
     fontSize: type.caption,
     fontWeight: '700',
-  },
-  exportBackdrop: {
-    flex: 1,
-    justifyContent: 'center',
-    padding: space.lg,
-  },
-  exportCard: {
-    borderRadius: radius.card,
-    borderWidth: 1,
-    padding: space.lg,
-    gap: space.md,
-  },
-  exportInput: {
-    minHeight: 180,
-    borderWidth: 1,
-    borderRadius: radius.control,
-    padding: space.md,
-    fontSize: type.caption,
-    textAlignVertical: 'top',
   },
 });

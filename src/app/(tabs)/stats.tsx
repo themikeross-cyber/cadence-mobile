@@ -49,7 +49,7 @@ export default function StatsScreen() {
   let body = (
     <EmptyState
       title="No tasks yet"
-      message="Add a task on Today and your streak, week, and month will show up here."
+      message="Add a task to get started."
       actionLabel="Go to Today"
       onAction={() => router.push('/today')}
     />

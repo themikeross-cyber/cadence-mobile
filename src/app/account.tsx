@@ -171,6 +171,8 @@ export default function AccountScreen() {
         }}
       />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text style={[styles.brand, { color: colors.muted }]}>Account</Text>
+        <Text style={[styles.title, { color: colors.text }]}>My Account</Text>
         {!profile && !loadError ? (
           <View style={styles.status}>
             <ActivityIndicator color={colors.accent} />
@@ -408,6 +410,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     paddingBottom: space.xxl,
     gap: space.md,
+  },
+  brand: {
+    fontSize: type.caption,
+    fontWeight: '600',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    marginTop: space.sm,
+  },
+  title: {
+    fontSize: type.title,
+    fontWeight: '700',
+    marginBottom: space.sm,
   },
   status: {
     alignItems: 'center',

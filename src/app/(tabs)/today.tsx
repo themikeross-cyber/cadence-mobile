@@ -184,8 +184,8 @@ export default function TodayScreen() {
             </View>
           ) : (
             <EmptyState
-              title="Nothing scheduled"
-              message="Add a task for today, then let the reminder bring you back."
+              title="Nothing due today"
+              message="Add a task to get started."
               actionLabel="Add a task"
               onAction={() => setSheetOpen(true)}
             />

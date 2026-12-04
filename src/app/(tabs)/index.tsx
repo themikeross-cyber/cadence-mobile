@@ -245,8 +245,8 @@ export default function CalendarScreen() {
             </View>
           ) : (
             <EmptyState
-              title="This day is open"
-              message="Add one task. Cadence will keep it on this date."
+              title="Nothing due this day"
+              message="Add a task to get started."
               actionLabel="Add a task"
               onAction={() => setSheetOpen(true)}
             />
