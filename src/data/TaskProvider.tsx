@@ -284,7 +284,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         const response = await apiFetch(`/tasks/${encodeURIComponent(id)}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title }),
+          body: JSON.stringify({ title, dueDate: draft.scheduledDate }),
         });
         if (!response.ok) {
           let message = 'Could not update the task.';
