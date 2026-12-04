@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -7,6 +7,7 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -58,65 +59,73 @@ export default function TodayScreen() {
   const skipped = settings.skippedDays.includes(dateKey);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [search, setSearch] = useState('');
+  const [createError, setCreateError] = useState<string | null>(null);
+  const query = search.trim().toLowerCase();
+  const visibleTasks = query
+    ? dayTasks.filter((task) => task.title.toLowerCase().includes(query))
+    : dayTasks;
 
-  useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
+  useFocusEffect(
+    useCallback(() => {
+      const controller = new AbortController();
+      let active = true;
 
-    async function loadTasks() {
-      setPhase('loading');
-      try {
-        const response = await apiFetch('/tasks', {
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          let message = 'Could not load tasks.';
-          try {
-            const body = (await response.json()) as { error?: unknown };
-            if (typeof body.error === 'string' && body.error.trim()) {
-              message = body.error;
+      async function loadTasks() {
+        setPhase('loading');
+        try {
+          const response = await apiFetch('/tasks', {
+            signal: controller.signal,
+          });
+          if (!response.ok) {
+            let message = 'Could not load tasks.';
+            try {
+              const body = (await response.json()) as { error?: unknown };
+              if (typeof body.error === 'string' && body.error.trim()) {
+                message = body.error;
+              }
+            } catch {
+              // The status is enough when the body is not JSON.
             }
-          } catch {
-            // The status is enough when the body is not JSON.
+            throw new Error(message);
           }
-          throw new Error(message);
-        }
 
-        const body = (await response.json()) as unknown;
-        if (!active) {
-          return;
+          const body = (await response.json()) as unknown;
+          if (!active) {
+            return;
+          }
+          const list = Array.isArray(body)
+            ? body
+            : body && typeof body === 'object' && Array.isArray((body as { tasks?: unknown }).tasks)
+              ? (body as { tasks: unknown[] }).tasks
+              : [];
+          setRemoteTasks(
+            list.flatMap((item) => {
+              const task = toTask(item, dateKey);
+              return task ? [task] : [];
+            }),
+          );
+          setPhase('data');
+        } catch (error) {
+          if (!active || (error instanceof Error && error.name === 'AbortError')) {
+            return;
+          }
+          setRemoteTasks([]);
+          setErrorMessage(
+            error instanceof Error && error.message ? error.message : 'Could not load tasks.',
+          );
+          setPhase('error');
         }
-        const list = Array.isArray(body)
-          ? body
-          : body && typeof body === 'object' && Array.isArray((body as { tasks?: unknown }).tasks)
-            ? (body as { tasks: unknown[] }).tasks
-            : [];
-        setRemoteTasks(
-          list.flatMap((item) => {
-            const task = toTask(item, dateKey);
-            return task ? [task] : [];
-          }),
-        );
-        setPhase('data');
-      } catch (error) {
-        if (!active || (error instanceof Error && error.name === 'AbortError')) {
-          return;
-        }
-        setRemoteTasks([]);
-        setErrorMessage(
-          error instanceof Error && error.message ? error.message : 'Could not load tasks.',
-        );
-        setPhase('error');
       }
-    }
 
-    void loadTasks();
+      void loadTasks();
 
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [dateKey, reloadKey]);
+      return () => {
+        active = false;
+        controller.abort();
+      };
+    }, [dateKey, reloadKey]),
+  );
 
   function toggleListed(id: string, selectedDate: string) {
     setRemoteTasks((current) =>
@@ -165,6 +174,7 @@ export default function TodayScreen() {
       scheduledDate: dateKey,
       repeat: 'none',
     });
+    setCreateError(null);
     try {
       const response = await apiFetch('/tasks', {
         method: 'POST',
@@ -172,6 +182,21 @@ export default function TodayScreen() {
         body: JSON.stringify({ title, dueDate: dateKey }),
       });
       if (!response.ok) {
+        const raw = await response.text();
+        console.log(response);
+        console.log(raw);
+        let message = raw.trim();
+        try {
+          const parsed = JSON.parse(raw) as { error?: unknown; message?: unknown };
+          if (typeof parsed.error === 'string' && parsed.error.trim()) {
+            message = parsed.error.trim();
+          } else if (typeof parsed.message === 'string' && parsed.message.trim()) {
+            message = parsed.message.trim();
+          }
+        } catch {
+          // The body is not JSON, so the raw text is the message.
+        }
+        setCreateError(`${response.status}${message ? ` ${message}` : ''}`);
         return;
       }
       const saved = toTask(await response.json(), dateKey);
@@ -182,8 +207,9 @@ export default function TodayScreen() {
         current.some((item) => item.id === saved.id) ? current : [saved, ...current],
       );
       setPhase('data');
-    } catch {
-      // The task is already on Today's list from the save above.
+    } catch (error) {
+      console.log(error);
+      setCreateError('Could not reach the server.');
     }
   }
 
@@ -192,7 +218,7 @@ export default function TodayScreen() {
       edges={['top']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
       <FlatList
-        data={dayTasks}
+        data={visibleTasks}
         keyExtractor={(task) => task.id}
         refreshControl={
           <RefreshControl
@@ -205,7 +231,7 @@ export default function TodayScreen() {
         }
         contentContainerStyle={[
           styles.list,
-          dayTasks.length === 0 && styles.emptyList,
+          visibleTasks.length === 0 && styles.emptyList,
         ]}
         ListHeaderComponent={
           <View>
@@ -237,15 +263,38 @@ export default function TodayScreen() {
                 Swipe a task right to complete it.
               </Text>
             ) : null}
+            {createError ? (
+              <Text style={[styles.createError, { color: colors.danger }]}>{createError}</Text>
+            ) : null}
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder="Search tasks"
+              placeholderTextColor={colors.muted}
+              style={[
+                styles.search,
+                {
+                  color: colors.text,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+            />
           </View>
         }
         ListEmptyComponent={
-          phase === 'loading' ? (
+          phase === 'loading' && dayTasks.length === 0 ? (
             <View style={styles.status}>
               <ActivityIndicator color={colors.accent} />
               <Text style={[styles.statusText, { color: colors.muted }]}>Loading tasks...</Text>
             </View>
-          ) : phase === 'error' ? (
+          ) : query && visibleTasks.length === 0 ? (
+            <View style={styles.status}>
+              <Text style={[styles.statusText, { color: colors.muted }]}>No matching tasks</Text>
+            </View>
+          ) : phase === 'error' && dayTasks.length === 0 ? (
             <View style={styles.status}>
               <Text style={[styles.statusText, { color: colors.danger }]}>{errorMessage}</Text>
             </View>
@@ -363,6 +412,18 @@ const styles = StyleSheet.create({
   },
   hint: {
     fontSize: type.caption,
+    marginBottom: space.md,
+  },
+  createError: {
+    fontSize: type.body,
+    marginBottom: space.md,
+  },
+  search: {
+    borderWidth: 1,
+    borderRadius: radius.control,
+    paddingHorizontal: space.md,
+    paddingVertical: space.md,
+    fontSize: type.body,
     marginBottom: space.md,
   },
   status: {

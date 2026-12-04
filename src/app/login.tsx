@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CadenceBrand } from '../components/CadenceBrand';
 import { saveAuthToken } from '../data/authToken';
-import { API_URL } from '../data/apiFetch';
+import { API_URL, apiFetch } from '../data/apiFetch';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, space, type } from '../theme/tokens';
 
@@ -64,6 +64,7 @@ export default function LoginScreen() {
       }
 
       await saveAuthToken(body.token);
+      await apiFetch('/tasks');
       router.replace('/today');
     } catch {
       setErrorMessage('Could not reach the server.');
