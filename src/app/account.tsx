@@ -19,7 +19,7 @@ type Profile = {
   name: string;
   email: string;
   address: string;
-  interests: string;
+  interests: string[];
 };
 
 export default function AccountScreen() {
@@ -27,7 +27,8 @@ export default function AccountScreen() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
-  const [interests, setInterests] = useState('');
+  const [interests, setInterests] = useState<string[]>([]);
+  const [interestDraft, setInterestDraft] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [profileMessage, setProfileMessage] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -48,16 +49,18 @@ export default function AccountScreen() {
         return;
       }
       const body = (await response.json()) as Partial<Profile>;
+      const email = typeof body.email === 'string' ? body.email : '';
       const next = {
         name: typeof body.name === 'string' ? body.name : '',
-        email: typeof body.email === 'string' ? body.email : '',
+        email,
         address: typeof body.address === 'string' ? body.address : '',
-        interests: typeof body.interests === 'string' ? body.interests : '',
+        interests: interestsFromProfile(body.interests, email),
       };
       setProfile(next);
       setName(next.name);
       setAddress(next.address);
       setInterests(next.interests);
+      setInterestDraft('');
     } catch {
       setLoadError('Could not reach the server.');
     }
@@ -74,6 +77,7 @@ export default function AccountScreen() {
       setProfileMessage(null);
       return;
     }
+    const nextInterests = addInterestTag(interests, interestDraft, profile?.email ?? '');
     setSavingProfile(true);
     setProfileError(null);
     setProfileMessage(null);
@@ -84,7 +88,7 @@ export default function AccountScreen() {
         body: JSON.stringify({
           name: trimmedName,
           address: address.trim(),
-          interests: interests.trim(),
+          interests: nextInterests,
         }),
       });
       if (!response.ok) {
@@ -94,13 +98,20 @@ export default function AccountScreen() {
       const body = (await response.json()) as Partial<Profile>;
       setName(typeof body.name === 'string' ? body.name : trimmedName);
       setAddress(typeof body.address === 'string' ? body.address : address.trim());
-      setInterests(typeof body.interests === 'string' ? body.interests : interests.trim());
+      setInterests(interestsFromProfile(body.interests, profile?.email ?? ''));
+      setInterestDraft('');
       setProfileMessage('Profile saved');
     } catch {
       setProfileError('Could not reach the server.');
     } finally {
       setSavingProfile(false);
     }
+  }
+
+  function addTypedInterest() {
+    const next = addInterestTag(interests, interestDraft, profile?.email ?? '');
+    setInterests(next);
+    setInterestDraft('');
   }
 
   async function savePassword() {
@@ -189,13 +200,58 @@ export default function AccountScreen() {
               autoCapitalize="words"
               placeholder="Optional"
             />
-            <Field
-              label="Interests"
-              value={interests}
-              onChangeText={setInterests}
-              autoCapitalize="sentences"
-              placeholder="Reading, running, cooking"
-            />
+            <View style={styles.field}>
+              <Text style={[styles.label, { color: colors.muted }]}>Interests</Text>
+              <View style={styles.interestEntry}>
+                <TextInput
+                  value={interestDraft}
+                  onChangeText={setInterestDraft}
+                  onSubmitEditing={addTypedInterest}
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  autoCorrect={false}
+                  importantForAutofill="no"
+                  textContentType="none"
+                  placeholder="Add an interest"
+                  placeholderTextColor={colors.muted}
+                  style={[
+                    styles.input,
+                    styles.interestInput,
+                    {
+                      color: colors.text,
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                />
+                <Pressable
+                  onPress={addTypedInterest}
+                  style={[styles.addInterest, { backgroundColor: colors.accent }]}>
+                  <Text style={[styles.addInterestLabel, { color: colors.onAccent }]}>Add</Text>
+                </Pressable>
+              </View>
+              {interests.length > 0 ? (
+                <View style={styles.chips}>
+                  {interests.map((tag) => (
+                    <View
+                      key={tag}
+                      style={[
+                        styles.chip,
+                        { backgroundColor: colors.background, borderColor: colors.border },
+                      ]}>
+                      <Text style={[styles.chipLabel, { color: colors.text }]}>{tag}</Text>
+                      <Pressable
+                        onPress={() =>
+                          setInterests((current) => current.filter((item) => item !== tag))
+                        }
+                        hitSlop={8}>
+                        <Text style={[styles.chipRemove, { color: colors.muted }]}>×</Text>
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </View>
             {profileError ? (
               <Text style={[styles.note, { color: colors.danger }]}>{profileError}</Text>
             ) : null}
@@ -303,6 +359,29 @@ function Field({
   );
 }
 
+function interestsFromProfile(value: unknown, email: string) {
+  const source = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? value.split(',')
+      : [];
+  return source.reduce<string[]>((tags, item) => addInterestTag(tags, item, email), []);
+}
+
+function addInterestTag(tags: string[], value: unknown, email: string) {
+  if (typeof value !== 'string') {
+    return tags;
+  }
+  const tag = value.trim();
+  if (!tag || tag.toLowerCase() === email.trim().toLowerCase()) {
+    return tags;
+  }
+  if (tags.some((existing) => existing.toLowerCase() === tag.toLowerCase())) {
+    return tags;
+  }
+  return [...tags, tag];
+}
+
 async function readError(response: Response, fallback: string) {
   try {
     const body = (await response.json()) as { error?: unknown };
@@ -345,6 +424,47 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: space.md,
     fontSize: type.body,
+  },
+  interestEntry: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  interestInput: {
+    flex: 1,
+  },
+  addInterest: {
+    borderRadius: radius.control,
+    paddingHorizontal: space.md,
+    paddingVertical: space.md,
+  },
+  addInterestLabel: {
+    fontSize: type.caption,
+    fontWeight: '700',
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.sm,
+  },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    borderWidth: 1,
+    borderRadius: radius.control,
+    paddingVertical: space.xs,
+    paddingLeft: space.sm,
+    paddingRight: space.xs,
+  },
+  chipLabel: {
+    fontSize: type.caption,
+    fontWeight: '600',
+  },
+  chipRemove: {
+    fontSize: type.body,
+    fontWeight: '700',
+    paddingHorizontal: space.xs,
   },
   email: {
     fontSize: type.body,
