@@ -284,3 +284,47 @@ flowchart TD
 | `task/[id]` | If the task is not already in `serverTasks`: `GET /tasks/:id`. Edit: `PUT /tasks/:id` with `{ title, dueDate }`. Complete: `PUT /tasks/:id` with `{ done }`. Delete: `DELETE /tasks/:id`. Photo: `POST /api/tasks/:id/image`. |
 
 `GET /` and `POST /verify-email` exist on the server and are not called by the current frontend.
+
+## Key decisions and why
+
+### One codebase for web and mobile
+
+**Decision.** The client is one Expo Router app. `package.json` starts at `expo-router/entry`, depends on `react-native-web`, and has a `web` script. The screens in `src/app` are what the phone runs and what `expo start --web` serves. The web export is a single bundle (`app.json` sets `web.output` to `single`) and is deployed on Vercel.
+
+**Why.** Navigation, screens, and data loading are written once. The Vercel site and the native app are the same tree, so a task flow does not have a separate web version.
+
+### A separate Express and MongoDB API on Render
+
+**Decision.** Accounts and tasks are stored in MongoDB Atlas and reached only through the Express API on Render (`cadence-mobile-express1.onrender.com`). The app sends HTTPS JSON to that API. It does not open a database connection, and it does not use a backend-as-a-service client SDK.
+
+**Why.** Signup, login, per-user task queries, email, and the weather key all run in this API, with secrets in the server environment. The phone and the browser only hold a token and the JSON the API returns.
+
+### JWT auth, one-hour expiry, stored on the device
+
+**Decision.** `POST /login` signs a JWT with `process.env.JWT_SECRET` and `expiresIn: "1h"`. The payload is `sub` (the user id), `email`, and `role`. The login screen saves that string with `saveAuthToken`, which writes AsyncStorage key `auth-token`. Later calls send `Authorization: Bearer` through `apiFetch`. Sign-out deletes the key. The client does not keep its own expiry timer.
+
+**Why.** The server stops accepting the token after an hour. AsyncStorage is available on web and on the device, so the same save, load, and clear functions cover both. A copied token is useless once that hour is up, and signing out removes it immediately.
+
+### TaskProvider is the server task list
+
+**Decision.** `serverTasks` lives in `TaskProvider`. Today, Calendar, Stats, and task detail read it with `useTasks()`. Today, Calendar, and Stats call `reloadServerTasks` in `useFocusEffect`, which is the load when a screen opens. On web, the provider also calls `refreshServerTasks` on `window` `focus` and when `document.visibilityState` becomes `visible`. On a phone it does that when `AppState` becomes `active`. `refreshServerTasks` returns without a request when no token is stored.
+
+**Why.** Every screen that shows tasks reads one list, so a toggle or delete updates the same state the other screens use. Loading again when the screen or the window comes forward picks up creates and edits made elsewhere without a separate cache.
+
+### RequireAuth wraps the protected screens
+
+**Decision.** `RequireAuth` wraps the `(tabs)` layout, `account`, and `task/[id]`. It loads the stored token. Until that read finishes it renders an empty full-screen view. If no token is stored it redirects to `/login`. Login, signup, verify, forgot-password, and reset-password are outside that wrapper.
+
+**Why.** A signed-out visitor should land on login, not on Today or a task. The check is only that a token string is stored. The API still returns 401 when the token is missing, altered, or past its hour.
+
+### The server calls OpenWeatherMap
+
+**Decision.** `WeatherPanel` requests `GET /api/weather` with a saved city, or with `lat` and `lon`. `routes/weather.js` on the API adds `process.env.OWM_KEY`, calls OpenWeatherMap, and returns `{ city, temperature, description }`. The weather route is public. The client never puts an OpenWeatherMap key in the request.
+
+**Why.** The key stays in the Render environment. A person reading the web bundle or the app binary does not get a key they can spend against OpenWeatherMap.
+
+### Full-width layout, sidebar at 1024, auth forms at 420
+
+**Decision.** On web at a window width of 1024 or more, the tab layout renders `CadenceSidebar` and sets `tabBarPosition` to `left`. Below that, and on a phone, it uses the bottom tab bar. `ScreenColumn` goes full width with 32px of horizontal padding on web at 768 and up. Login, signup, verify, forgot-password, and reset-password pass `maxWidth={420}`, so those screens stay a 420-wide column at every width.
+
+**Why.** A wide browser keeps the same four tabs and gives the task list the rest of the width. The sign-in and reset forms stay a narrow column so the fields do not stretch across the page.
