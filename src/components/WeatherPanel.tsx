@@ -10,9 +10,12 @@ import {
 
 import { apiFetch } from '../data/apiFetch';
 import {
-  ensureDeviceCoordinates,
-  loadWeatherPlace,
-  saveWeatherPlace,
+  DEFAULT_CITY,
+  loadLastCity,
+  loadRecentCoordinates,
+  requestCurrentCoordinates,
+  saveLastCity,
+  saveRecentCoordinates,
 } from '../data/weatherPlace';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, space, type } from '../theme/tokens';
@@ -43,46 +46,36 @@ export function WeatherPanel() {
     let active = true;
 
     async function choosePlace() {
+      setPhase('loading');
+      setStatusMessage('Finding your location...');
       try {
-        const saved = await loadWeatherPlace();
+        const cached = await loadRecentCoordinates();
+        const coordinates = cached ?? (await requestCurrentCoordinates());
         if (!active) {
           return;
         }
-        if (saved?.source === 'city') {
-          setCityInput(saved.city);
-          setTarget({ kind: 'city', city: saved.city });
-          return;
-        }
-        if (saved?.source === 'manual') {
-          setPhase('idle');
-          return;
-        }
-        const ask = saved?.source !== 'device';
-        if (ask) {
-          setStatusMessage('Allow location to see the weather near you.');
-        }
-        const located = await ensureDeviceCoordinates(ask);
-        if (!active) {
-          return;
-        }
-        if (located.status !== 'granted') {
-          if (located.status === 'denied') {
-            await saveWeatherPlace({ source: 'manual' });
+        if (coordinates) {
+          if (!cached) {
+            await saveRecentCoordinates(coordinates);
           }
-          setErrorMessage('Location is off. Search for a city instead.');
-          setPhase(located.status === 'denied' ? 'idle' : 'error');
+          if (!active) {
+            return;
+          }
+          setTarget({ kind: 'coords', ...coordinates });
           return;
         }
-        await saveWeatherPlace({ source: 'device' });
+        const city = (await loadLastCity()) ?? DEFAULT_CITY;
         if (!active) {
           return;
         }
-        setTarget({ kind: 'coords', ...located.coordinates });
+        setCityInput(city);
+        setTarget({ kind: 'city', city });
       } catch {
         if (!active) {
           return;
         }
-        setPhase('idle');
+        setCityInput(DEFAULT_CITY);
+        setTarget({ kind: 'city', city: DEFAULT_CITY });
       }
     }
 
@@ -170,21 +163,23 @@ export function WeatherPanel() {
     if (!next) {
       return;
     }
-    await saveWeatherPlace({ source: 'city', city: next });
+    await saveLastCity(next);
     setTarget({ kind: 'city', city: next });
   }
 
   async function useMyLocation() {
     setPhase('loading');
-    setStatusMessage('Allow location to see the weather near you.');
-    const located = await ensureDeviceCoordinates(true);
-    if (located.status !== 'granted') {
-      setErrorMessage('Location is off. Search for a city instead.');
-      setPhase(weather ? 'data' : 'error');
+    setStatusMessage('Finding your location...');
+    const coordinates = await requestCurrentCoordinates();
+    if (!coordinates) {
+      const city = (await loadLastCity()) ?? DEFAULT_CITY;
+      setCityInput(city);
+      setErrorMessage('Location is off. Showing a saved city instead.');
+      setTarget({ kind: 'city', city });
       return;
     }
-    await saveWeatherPlace({ source: 'device' });
-    setTarget({ kind: 'coords', ...located.coordinates });
+    await saveRecentCoordinates(coordinates);
+    setTarget({ kind: 'coords', ...coordinates });
   }
 
   return (

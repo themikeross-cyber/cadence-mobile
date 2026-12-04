@@ -1,73 +1,120 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 
-const STORAGE_KEY = 'cadence-weather-place';
+const CITY_KEY = 'cadence-weather-city';
+const COORDS_KEY = 'cadence-weather-coords';
+const LEGACY_PLACE_KEY = 'cadence-weather-place';
+const COORD_TTL_MS = 30 * 60 * 1000;
 
-export type WeatherPlace =
-  | { source: 'device' }
-  | { source: 'city'; city: string }
-  | { source: 'manual' };
+export const DEFAULT_CITY = 'London';
 
 export type Coordinates = {
   latitude: number;
   longitude: number;
 };
 
-export async function loadWeatherPlace(): Promise<WeatherPlace | null> {
-  const raw = await AsyncStorage.getItem(STORAGE_KEY);
-  if (!raw) {
+type CachedCoordinates = Coordinates & {
+  savedAt: number;
+};
+
+export async function loadLastCity(): Promise<string | null> {
+  const saved = await AsyncStorage.getItem(CITY_KEY);
+  const city = normalizeCity(saved);
+  if (city) {
+    return city;
+  }
+  const legacy = await AsyncStorage.getItem(LEGACY_PLACE_KEY);
+  if (!legacy) {
     return null;
   }
   try {
-    const parsed = JSON.parse(raw) as { source?: unknown; city?: unknown };
-    if (parsed.source === 'device' || parsed.source === 'manual') {
-      return { source: parsed.source };
-    }
-    if (parsed.source === 'city' && typeof parsed.city === 'string' && parsed.city.trim()) {
-      return { source: 'city', city: parsed.city.trim() };
+    const parsed = JSON.parse(legacy) as { source?: unknown; city?: unknown };
+    if (parsed.source === 'city') {
+      return normalizeCity(typeof parsed.city === 'string' ? parsed.city : null);
     }
   } catch {
-    // A bad saved value is treated as no choice.
+    // Ignore a damaged older value.
   }
   return null;
 }
 
-export async function saveWeatherPlace(place: WeatherPlace) {
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(place));
+export async function saveLastCity(city: string) {
+  const next = city.trim();
+  if (!next) {
+    return;
+  }
+  await AsyncStorage.setItem(CITY_KEY, next);
 }
 
-export async function readDeviceCoordinates(): Promise<Coordinates | null> {
-  const position = await Location.getCurrentPositionAsync({
-    accuracy: Location.Accuracy.Balanced,
-  });
-  const { latitude, longitude } = position.coords;
+export async function loadRecentCoordinates(): Promise<Coordinates | null> {
+  const raw = await AsyncStorage.getItem(COORDS_KEY);
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<CachedCoordinates>;
+    if (
+      typeof parsed.latitude !== 'number' ||
+      typeof parsed.longitude !== 'number' ||
+      typeof parsed.savedAt !== 'number' ||
+      Date.now() - parsed.savedAt > COORD_TTL_MS
+    ) {
+      return null;
+    }
+    return { latitude: parsed.latitude, longitude: parsed.longitude };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveRecentCoordinates(coordinates: Coordinates) {
+  const cached: CachedCoordinates = { ...coordinates, savedAt: Date.now() };
+  await AsyncStorage.setItem(COORDS_KEY, JSON.stringify(cached));
+}
+
+export function requestCurrentCoordinates(): Promise<Coordinates | null> {
+  if (typeof navigator !== 'undefined' && navigator.geolocation) {
+    return new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          resolve(validCoordinates(position.coords.latitude, position.coords.longitude));
+        },
+        () => resolve(null),
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 0 },
+      );
+    });
+  }
+  return nativeCoordinates();
+}
+
+async function nativeCoordinates(): Promise<Coordinates | null> {
+  try {
+    const current = await Location.getForegroundPermissionsAsync();
+    let status = current.status;
+    if (status !== Location.PermissionStatus.GRANTED) {
+      const requested = await Location.requestForegroundPermissionsAsync();
+      status = requested.status;
+    }
+    if (status !== Location.PermissionStatus.GRANTED) {
+      return null;
+    }
+    const position = await Location.getCurrentPositionAsync({
+      accuracy: Location.Accuracy.Balanced,
+    });
+    return validCoordinates(position.coords.latitude, position.coords.longitude);
+  } catch {
+    return null;
+  }
+}
+
+function validCoordinates(latitude: number, longitude: number): Coordinates | null {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
     return null;
   }
   return { latitude, longitude };
 }
 
-export async function ensureDeviceCoordinates(ask: boolean): Promise<
-  | { status: 'granted'; coordinates: Coordinates }
-  | { status: 'denied' }
-  | { status: 'unavailable' }
-> {
-  const current = await Location.getForegroundPermissionsAsync();
-  let status = current.status;
-  if (status !== Location.PermissionStatus.GRANTED && ask) {
-    const requested = await Location.requestForegroundPermissionsAsync();
-    status = requested.status;
-  }
-  if (status !== Location.PermissionStatus.GRANTED) {
-    return { status: 'denied' };
-  }
-  try {
-    const coordinates = await readDeviceCoordinates();
-    if (!coordinates) {
-      return { status: 'unavailable' };
-    }
-    return { status: 'granted', coordinates };
-  } catch {
-    return { status: 'unavailable' };
-  }
+function normalizeCity(value: string | null) {
+  const city = value?.trim();
+  return city ? city : null;
 }
