@@ -39,9 +39,9 @@ type TaskContextValue = {
   reloadServerTasks: (signal?: AbortSignal) => Promise<void>;
   refreshServerTasks: () => Promise<void>;
   rememberServerTask: (item: unknown) => boolean;
-  toggleServerTask: (id: string, dateKey: string) => void;
+  toggleServerTask: (id: string, dateKey: string) => Promise<string | null>;
   updateServerTask: (id: string, draft: TaskDraft) => Promise<string | null>;
-  deleteServerTask: (id: string) => Promise<boolean>;
+  deleteServerTask: (id: string) => Promise<string | null>;
   clearError: () => void;
   addTask: (draft: TaskDraft) => void;
   updateTask: (id: string, draft: TaskDraft) => void;
@@ -214,7 +214,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   const toggleServerTask = useCallback((id: string, dateKey: string) => {
     const snapshot = serverTasks.find((task) => task.id === id);
     if (!snapshot) {
-      return;
+      return Promise.resolve<string | null>(null);
     }
     const done = !snapshot.completedDates.includes(dateKey);
     setServerTasks((current) =>
@@ -230,7 +230,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       ),
     );
 
-    void (async () => {
+    return (async () => {
       try {
         const response = await apiFetch(`/tasks/${encodeURIComponent(id)}`, {
           method: 'PUT',
@@ -245,18 +245,23 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
               message = body.error.trim();
             }
           } catch {
-            // The status is enough when the body is not JSON.
+            // The body is not JSON, so the fallback sentence is the message.
           }
           throw new Error(message);
         }
         setServerError(null);
+        return null;
       } catch (error) {
         setServerTasks((current) =>
           current.map((task) => (task.id === id ? snapshot : task)),
         );
-        setServerError(
-          error instanceof Error && error.message ? error.message : 'Could not update the task.',
-        );
+        const message = isNetworkFailure(error)
+          ? 'Could not reach the server.'
+          : error instanceof Error && error.message.trim()
+            ? error.message.trim()
+            : 'Could not update the task.';
+        setServerError(message);
+        return message;
       }
     })();
   }, [serverTasks]);
@@ -318,7 +323,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   const deleteServerTask = useCallback((id: string) => {
     const snapshot = serverTasks.find((task) => task.id === id);
     if (!snapshot) {
-      return Promise.resolve(false);
+      return Promise.resolve('Could not delete the task.');
     }
     pendingServerTasks.current.delete(id);
     setServerTasks((current) => current.filter((task) => task.id !== id));
@@ -341,16 +346,19 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
           throw new Error(message);
         }
         setServerError(null);
-        return true;
+        return null;
       } catch (error) {
         pendingServerTasks.current.set(id, snapshot);
         setServerTasks((current) =>
           current.some((task) => task.id === id) ? current : [snapshot, ...current],
         );
-        setServerError(
-          error instanceof Error && error.message ? error.message : 'Could not delete the task.',
-        );
-        return false;
+        const message = isNetworkFailure(error)
+          ? 'Could not reach the server.'
+          : error instanceof Error && error.message.trim()
+            ? error.message.trim()
+            : 'Could not delete the task.';
+        setServerError(message);
+        return message;
       }
     })();
   }, [serverTasks]);
@@ -405,6 +413,13 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         setTasks((current) =>
           current.map((task) => (task.id === id ? { ...task, imageUrl } : task)),
         );
+        setServerTasks((current) =>
+          current.map((task) => (task.id === id ? { ...task, imageUrl } : task)),
+        );
+        const pending = pendingServerTasks.current.get(id);
+        if (pending) {
+          pendingServerTasks.current.set(id, { ...pending, imageUrl });
+        }
       },
       deleteTask: (id) => {
         setTasks((current) => current.filter((task) => task.id !== id));

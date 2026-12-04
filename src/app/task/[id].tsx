@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -15,6 +15,7 @@ import {
   repeatLabel,
   upcomingDates,
 } from '../../data/dates';
+import { isNetworkFailure } from '../../data/serverTasks';
 import { useTasks } from '../../data/TaskProvider';
 import type { Task, TaskDraft } from '../../data/types';
 import { hapticComplete, hapticDelete } from '../../haptics';
@@ -29,27 +30,95 @@ export default function TaskDetailScreen() {
   const dateParam = Array.isArray(params.date) ? params.date[0] : params.date;
   const taskId = apiId || id;
   const {
-    ready,
-    tasks,
     serverTasks,
-    serverLoading,
     toggleServerTask,
     updateServerTask,
     deleteServerTask,
     updateTask,
     setTaskImage,
+    rememberServerTask,
   } = useTasks();
-  const listed =
-    serverTasks.find((item) => item.id === taskId) ??
-    tasks.find((item) => item.id === id) ??
-    null;
+  const serverTasksRef = useRef(serverTasks);
+  serverTasksRef.current = serverTasks;
   const [held, setHeld] = useState<Task | null>(null);
-  const task = listed ?? held;
+  const [fetching, setFetching] = useState(
+    () => !serverTasks.some((item) => item.id === taskId),
+  );
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [fetchAttempt, setFetchAttempt] = useState(0);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const task = serverTasks.find((item) => item.id === taskId) ?? held;
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const dateKey =
     task && dateParam && occursOn(task, dateParam) ? dateParam : task?.scheduledDate;
   const [editing, setEditing] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+
+  useEffect(() => {
+    if (!taskId) {
+      setFetching(false);
+      setNotFound(true);
+      return;
+    }
+    if (serverTasksRef.current.some((item) => item.id === taskId)) {
+      setFetching(false);
+      setLoadError(null);
+      setNotFound(false);
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    setFetching(true);
+    setLoadError(null);
+    setNotFound(false);
+    void (async () => {
+      try {
+        const response = await apiFetch(`/tasks/${encodeURIComponent(taskId)}`, {
+          signal: controller.signal,
+        });
+        if (!active || controller.signal.aborted) {
+          return;
+        }
+        if (response.status === 404) {
+          setNotFound(true);
+          setFetching(false);
+          return;
+        }
+        if (!response.ok) {
+          setLoadError(await readResponseError(response, 'Could not load the task.'));
+          setFetching(false);
+          return;
+        }
+        const body = (await response.json()) as unknown;
+        if (!active) {
+          return;
+        }
+        if (!rememberServerTask(body)) {
+          setLoadError('Could not load the task.');
+          setFetching(false);
+          return;
+        }
+        setFetching(false);
+      } catch (error) {
+        if (
+          !active ||
+          controller.signal.aborted ||
+          (error instanceof Error && error.name === 'AbortError')
+        ) {
+          return;
+        }
+        setLoadError(
+          isNetworkFailure(error) ? 'Could not reach the server.' : 'Could not load the task.',
+        );
+        setFetching(false);
+      }
+    })();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [taskId, fetchAttempt, rememberServerTask]);
 
   useEffect(() => {
     setImageUrl(task?.imageUrl ? resolveApiUrl(task.imageUrl) : null);
@@ -73,12 +142,14 @@ export default function TaskDetailScreen() {
     hapticDelete();
     setDeleteOpen(false);
     setHeld(task);
-    const removed = await deleteServerTask(task.id);
-    if (removed) {
+    setActionError(null);
+    const message = await deleteServerTask(task.id);
+    if (!message) {
       router.back();
       return;
     }
     setHeld(null);
+    setActionError(message);
   }
 
   function rememberImage(next: string) {
@@ -89,7 +160,7 @@ export default function TaskDetailScreen() {
   }
 
   const done = task && dateKey ? isCompleteOn(task, dateKey) : false;
-  const missing = !task && ready && !serverLoading;
+  const missing = !task && notFound && !fetching && !loadError;
 
   return (
     <RequireAuth>
@@ -140,12 +211,20 @@ export default function TaskDetailScreen() {
               </Text>
             </>
           ) : null}
+          {actionError ? (
+            <Text style={[styles.actionError, { color: colors.danger }]}>{actionError}</Text>
+          ) : null}
           <Pressable
             onPress={() => {
               if (!done) {
                 hapticComplete();
               }
-              toggleServerTask(task.id, dateKey);
+              setActionError(null);
+              void toggleServerTask(task.id, dateKey).then((message) => {
+                if (message) {
+                  setActionError(message);
+                }
+              });
             }}
             style={[styles.primary, { backgroundColor: colors.accent }]}>
             <Text style={[styles.primaryLabel, { color: colors.onAccent }]}>
@@ -161,6 +240,15 @@ export default function TaskDetailScreen() {
             <Text style={[styles.deleteLabel, { color: colors.danger }]}>Delete</Text>
           </Pressable>
         </ScrollView>
+      ) : loadError ? (
+        <View style={styles.missing}>
+          <Text style={[styles.actionError, { color: colors.danger }]}>{loadError}</Text>
+          <Pressable
+            onPress={() => setFetchAttempt((current) => current + 1)}
+            style={[styles.primary, { backgroundColor: colors.accent }]}>
+            <Text style={[styles.primaryLabel, { color: colors.onAccent }]}>Try again</Text>
+          </Pressable>
+        </View>
       ) : missing ? (
         <View style={styles.missing}>
           <Text style={[styles.title, { color: colors.text }]}>Task not found</Text>
@@ -316,6 +404,18 @@ function TaskPhoto({
   );
 }
 
+async function readResponseError(response: Response, fallback: string) {
+  try {
+    const body = (await response.json()) as { error?: unknown };
+    if (typeof body.error === 'string' && body.error.trim()) {
+      return body.error.trim();
+    }
+  } catch {
+    // The body is not JSON, so the fallback sentence is the message.
+  }
+  return fallback;
+}
+
 function readImageUrl(value: unknown) {
   if (typeof value !== 'string' || !value.trim()) {
     return null;
@@ -398,6 +498,11 @@ const styles = StyleSheet.create({
   body: {
     fontSize: type.body,
     lineHeight: 24,
+  },
+  actionError: {
+    fontSize: type.body,
+    lineHeight: 24,
+    textAlign: 'center',
   },
   card: {
     borderRadius: radius.card,
