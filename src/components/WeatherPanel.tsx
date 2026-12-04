@@ -10,7 +10,6 @@ import {
 
 import { apiFetch } from '../data/apiFetch';
 import {
-  DEFAULT_CITY,
   loadLastCity,
   loadRecentCoordinates,
   requestCurrentCoordinates,
@@ -37,49 +36,41 @@ export function WeatherPanel() {
   const { colors } = useTheme();
   const [cityInput, setCityInput] = useState('');
   const [target, setTarget] = useState<WeatherTarget>(null);
-  const [phase, setPhase] = useState<Phase>('loading');
+  const [phase, setPhase] = useState<Phase>('idle');
   const [weather, setWeather] = useState<Weather | null>(null);
   const [errorMessage, setErrorMessage] = useState('Could not load weather.');
-  const [statusMessage, setStatusMessage] = useState('Allow location to see the weather near you.');
+  const [statusMessage, setStatusMessage] = useState('Loading weather...');
 
   useEffect(() => {
     let active = true;
 
-    async function choosePlace() {
-      setPhase('loading');
-      setStatusMessage('Finding your location...');
+    async function chooseSavedPlace() {
       try {
         const cached = await loadRecentCoordinates();
-        const coordinates = cached ?? (await requestCurrentCoordinates());
         if (!active) {
           return;
         }
-        if (coordinates) {
-          if (!cached) {
-            await saveRecentCoordinates(coordinates);
-          }
-          if (!active) {
-            return;
-          }
-          setTarget({ kind: 'coords', ...coordinates });
+        if (cached) {
+          setTarget({ kind: 'coords', ...cached });
           return;
         }
-        const city = (await loadLastCity()) ?? DEFAULT_CITY;
+        const city = await loadLastCity();
         if (!active) {
           return;
         }
-        setCityInput(city);
-        setTarget({ kind: 'city', city });
+        if (city) {
+          setCityInput(city);
+          setTarget({ kind: 'city', city });
+        }
       } catch {
         if (!active) {
           return;
         }
-        setCityInput(DEFAULT_CITY);
-        setTarget({ kind: 'city', city: DEFAULT_CITY });
+        setPhase('idle');
       }
     }
 
-    void choosePlace();
+    void chooseSavedPlace();
 
     return () => {
       active = false;
@@ -172,7 +163,12 @@ export function WeatherPanel() {
     setStatusMessage('Finding your location...');
     const coordinates = await requestCurrentCoordinates();
     if (!coordinates) {
-      const city = (await loadLastCity()) ?? DEFAULT_CITY;
+      const city = await loadLastCity();
+      if (!city) {
+        setErrorMessage('Location is off. Enter a city to see the weather.');
+        setPhase('error');
+        return;
+      }
       setCityInput(city);
       setErrorMessage('Location is off. Showing a saved city instead.');
       setTarget({ kind: 'city', city });
