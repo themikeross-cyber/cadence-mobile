@@ -25,11 +25,13 @@ export function TaskRow({
   dateKey,
   onToggle,
   onOpen,
+  dateLabel,
 }: {
   task: Task;
   dateKey: string;
   onToggle: (id: string, dateKey: string) => void;
   onOpen: (id: string, dateKey: string) => void;
+  dateLabel?: string;
 }) {
   const { colors } = useTheme();
   const { deleteServerTask } = useTasks();
@@ -109,6 +111,9 @@ export function TaskRow({
                 ]}>
                 {task.title}
               </Text>
+              {dateLabel ? (
+                <Text style={[styles.meta, { color: colors.muted }]}>{dateLabel}</Text>
+              ) : null}
               <Text style={[styles.meta, { color: colors.muted }]}>
                 {formatScheduledTime(task.scheduledTime)}
                 {task.repeat !== 'none'

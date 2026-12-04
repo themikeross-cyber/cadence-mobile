@@ -18,7 +18,7 @@ import { ProgressRing } from '../../components/ProgressRing';
 import { TaskFormSheet } from '../../components/TaskFormSheet';
 import { TaskRow } from '../../components/TaskRow';
 import { apiFetch } from '../../data/apiFetch';
-import { isCompleteOn, tasksOnDate, todayKey } from '../../data/dates';
+import { formatShortDate, isCompleteOn, overdueTasks, tasksOnDate, todayKey } from '../../data/dates';
 import { useTasks } from '../../data/TaskProvider';
 import type { TaskDraft } from '../../data/types';
 import { hapticSelect } from '../../haptics';
@@ -40,6 +40,7 @@ export default function TodayScreen() {
   } = useTasks();
   const dateKey = todayKey();
   const dayTasks = tasksOnDate(serverTasks, dateKey);
+  const lateTasks = overdueTasks(serverTasks, dateKey);
   const complete = dayTasks.filter((task) => isCompleteOn(task, dateKey)).length;
   const skipped = settings.skippedDays.includes(dateKey);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -142,15 +143,30 @@ export default function TodayScreen() {
                 <Text style={[styles.skipLabel, { color: colors.accent }]}>Skip today</Text>
               </Pressable>
             ) : null}
-            {dayTasks.length > 0 ? (
+            {dayTasks.length > 0 || lateTasks.length > 0 ? (
               <Text style={[styles.hint, { color: colors.muted }]}>
                 Swipe a task right to complete it.
               </Text>
             ) : null}
+            {lateTasks.length > 0 ? (
+              <View style={styles.overdue}>
+                <Text style={[styles.section, { color: colors.text }]}>Overdue</Text>
+                {lateTasks.map((task) => (
+                  <TaskRow
+                    key={task.id}
+                    task={task}
+                    dateKey={task.scheduledDate}
+                    dateLabel={formatShortDate(task.scheduledDate)}
+                    onToggle={toggleServerTask}
+                    onOpen={openTask}
+                  />
+                ))}
+              </View>
+            ) : null}
           </View>
         }
         ListEmptyComponent={
-          serverLoading && dayTasks.length === 0 ? (
+          lateTasks.length > 0 ? undefined : serverLoading && dayTasks.length === 0 ? (
             <View style={styles.status}>
               <ActivityIndicator color={colors.accent} />
               <Text style={[styles.statusText, { color: colors.muted }]}>Loading tasks...</Text>
@@ -235,6 +251,14 @@ const styles = StyleSheet.create({
   hint: {
     fontSize: type.caption,
     marginBottom: space.md,
+  },
+  section: {
+    fontSize: type.body,
+    fontWeight: '700',
+  },
+  overdue: {
+    gap: space.md,
+    marginBottom: space.lg,
   },
   status: {
     alignItems: 'center',

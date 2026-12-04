@@ -55,6 +55,12 @@ export function tasksOnDate(tasks: Task[], dateKey: string) {
   return tasks.filter((task) => occursOn(task, dateKey));
 }
 
+export function overdueTasks(tasks: Task[], today = todayKey()) {
+  return tasks
+    .filter((task) => task.scheduledDate < today && !isCompleteOn(task, task.scheduledDate))
+    .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate));
+}
+
 export function formatMonth(date: Date) {
   return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 }
