@@ -34,6 +34,7 @@ export default function TodayScreen() {
     serverLoading,
     serverError,
     reloadServerTasks,
+    refreshServerTasks,
     rememberServerTask,
     toggleServerTask,
   } = useTasks();
@@ -108,7 +109,7 @@ export default function TodayScreen() {
           <RefreshControl
             refreshing={serverLoading}
             onRefresh={() => {
-              void reloadServerTasks();
+              void refreshServerTasks();
             }}
             tintColor={colors.accent}
             colors={[colors.accent]}

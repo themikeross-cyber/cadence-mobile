@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { AppState, Platform } from 'react-native';
 
 import {
   cancelDailyReminder,
@@ -14,6 +15,7 @@ import {
   syncTaskNotifications,
 } from '../notifications';
 import { apiFetch } from './apiFetch';
+import { loadAuthToken } from './authToken';
 import { fetchServerTasks, taskFromApi } from './serverTasks';
 import { loadStore, saveSettings, saveTasks } from './storage';
 import {
@@ -35,6 +37,7 @@ type TaskContextValue = {
   settings: AppSettings;
   refresh: () => Promise<void>;
   reloadServerTasks: (signal?: AbortSignal) => Promise<void>;
+  refreshServerTasks: () => Promise<void>;
   rememberServerTask: (item: unknown) => boolean;
   toggleServerTask: (id: string, dateKey: string) => void;
   deleteServerTask: (id: string) => void;
@@ -152,6 +155,41 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       }
     }
   }, []);
+
+  const refreshServerTasks = useCallback(async () => {
+    const token = await loadAuthToken();
+    if (!token) {
+      return;
+    }
+    await reloadServerTasks();
+  }, [reloadServerTasks]);
+
+  useEffect(() => {
+    function onReturn() {
+      void refreshServerTasks();
+    }
+
+    if (Platform.OS === 'web') {
+      function onVisibility() {
+        if (document.visibilityState === 'visible') {
+          onReturn();
+        }
+      }
+      document.addEventListener('visibilitychange', onVisibility);
+      window.addEventListener('focus', onReturn);
+      return () => {
+        document.removeEventListener('visibilitychange', onVisibility);
+        window.removeEventListener('focus', onReturn);
+      };
+    }
+
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') {
+        onReturn();
+      }
+    });
+    return () => subscription.remove();
+  }, [refreshServerTasks]);
 
   const rememberServerTask = useCallback((item: unknown) => {
     const task = taskFromApi(item);
@@ -272,6 +310,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       settings,
       refresh,
       reloadServerTasks,
+      refreshServerTasks,
       rememberServerTask,
       toggleServerTask,
       deleteServerTask,
@@ -382,6 +421,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       settings,
       refresh,
       reloadServerTasks,
+      refreshServerTasks,
       rememberServerTask,
       toggleServerTask,
       deleteServerTask,
