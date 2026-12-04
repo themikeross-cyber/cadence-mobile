@@ -82,6 +82,7 @@ export default function TabLayout() {
           fontSize: 11,
           fontWeight: '600',
         },
+        sceneStyle: { backgroundColor: colors.background },
       }}>
       <Tabs.Screen
         name="index"
@@ -122,7 +123,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingTop: 6,
     width: '100%',
-    maxWidth: 720,
+    maxWidth: 960,
     alignSelf: 'center',
   },
   tab: {

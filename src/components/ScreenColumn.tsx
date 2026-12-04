@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 export function ScreenColumn({
   children,
-  maxWidth = 720,
+  maxWidth = 960,
 }: {
   children: ReactNode;
   maxWidth?: number;
