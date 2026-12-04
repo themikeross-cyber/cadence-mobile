@@ -11,7 +11,7 @@ export function ScreenColumn({
   maxWidth?: number;
 }) {
   const { width } = useWindowDimensions();
-  const desktopWeb = Platform.OS === 'web' && width >= 768;
+  const desktopWeb = Platform.OS === 'web' && width >= 768 && maxWidth > 420;
 
   return (
     <View style={[styles.column, { maxWidth }, desktopWeb ? styles.desktopWeb : null]}>
