@@ -29,8 +29,11 @@ type Weather = {
 
 type WeatherTarget =
   | { kind: 'coords'; latitude: number; longitude: number }
-  | { kind: 'city'; city: string }
+  | { kind: 'city'; city: string; typed?: boolean }
   | null;
+
+const WEATHER_LOAD_ERROR = 'Could not load weather.';
+const CITY_LOOKUP_ERROR = "Couldn't find weather for that city. Check the spelling.";
 
 export function WeatherPanel() {
   const { colors } = useTheme();
@@ -38,7 +41,7 @@ export function WeatherPanel() {
   const [target, setTarget] = useState<WeatherTarget>(null);
   const [phase, setPhase] = useState<Phase>('idle');
   const [weather, setWeather] = useState<Weather | null>(null);
-  const [errorMessage, setErrorMessage] = useState('Could not load weather.');
+  const [errorMessage, setErrorMessage] = useState(WEATHER_LOAD_ERROR);
   const [statusMessage, setStatusMessage] = useState('Loading weather...');
   const [weatherAttempt, setWeatherAttempt] = useState(0);
 
@@ -94,7 +97,9 @@ export function WeatherPanel() {
       try {
         const response = await apiFetch(weatherPath(place), { signal: controller.signal });
         if (!response.ok) {
-          throw new Error('Could not load weather.');
+          throw new Error(
+            place.kind === 'city' && place.typed ? CITY_LOOKUP_ERROR : WEATHER_LOAD_ERROR,
+          );
         }
 
         const body = (await response.json()) as {
@@ -110,7 +115,7 @@ export function WeatherPanel() {
           typeof body.temperature !== 'number' ||
           typeof body.description !== 'string'
         ) {
-          throw new Error('Could not load weather.');
+          throw new Error(WEATHER_LOAD_ERROR);
         }
         setWeather({
           city: body.city,
@@ -126,7 +131,11 @@ export function WeatherPanel() {
           return;
         }
         setWeather(null);
-        setErrorMessage('Could not load weather.');
+        setErrorMessage(
+          error instanceof Error && error.message === CITY_LOOKUP_ERROR
+            ? CITY_LOOKUP_ERROR
+            : WEATHER_LOAD_ERROR,
+        );
         setPhase('error');
       }
     }
@@ -145,7 +154,7 @@ export function WeatherPanel() {
       return;
     }
     await saveLastCity(next);
-    setTarget({ kind: 'city', city: next });
+    setTarget({ kind: 'city', city: next, typed: true });
   }
 
   async function useMyLocation() {
@@ -214,7 +223,7 @@ export function WeatherPanel() {
       {phase === 'error' ? (
         <View style={styles.errorBlock}>
           <Text style={[styles.status, { color: colors.danger }]}>{errorMessage}</Text>
-          {errorMessage === 'Could not load weather.' ? (
+          {errorMessage === WEATHER_LOAD_ERROR ? (
             <Pressable
               onPress={() => setWeatherAttempt((attempt) => attempt + 1)}
               style={({ pressed }) => [

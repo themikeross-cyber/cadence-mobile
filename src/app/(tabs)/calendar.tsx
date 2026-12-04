@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -128,7 +129,7 @@ export default function CalendarScreen() {
           <View>
             <View style={styles.header}>
               <View>
-                <Text style={[styles.brand, { color: colors.muted }]}>Cadence</Text>
+                <Text style={[styles.brand, { color: colors.muted }]}>Calendar</Text>
                 <Text style={[styles.title, { color: colors.text }]}>{formatMonth(month)}</Text>
               </View>
               <View style={styles.arrows}>
@@ -144,9 +145,11 @@ export default function CalendarScreen() {
                 </Pressable>
               </View>
             </View>
-            <Text style={[styles.reloadHint, { color: colors.muted }]}>
-              Swipe down to reload.
-            </Text>
+            {Platform.OS !== 'web' ? (
+              <Text style={[styles.reloadHint, { color: colors.muted }]}>
+                Swipe down to reload.
+              </Text>
+            ) : null}
 
             <TextInput
               value={search}

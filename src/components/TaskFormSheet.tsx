@@ -142,23 +142,38 @@ export function TaskFormSheet({
             {formError ? (
               <Text style={[styles.formError, { color: colors.danger }]}>{formError}</Text>
             ) : null}
-            <Pressable
-              disabled={saving || title.trim() === ''}
-              onPress={() => {
-                void submit();
-              }}
-              style={({ pressed }) => [
-                styles.save,
-                {
-                  backgroundColor:
-                    saving || title.trim() === '' ? colors.border : colors.accent,
-                  opacity: pressed ? 0.86 : 1,
-                },
-              ]}>
-              <Text style={[styles.saveLabel, { color: colors.onAccent }]}>
-                {saving ? 'Saving...' : task ? 'Save changes' : 'Add task'}
-              </Text>
-            </Pressable>
+            <View style={styles.actions}>
+              <Pressable
+                disabled={saving}
+                onPress={close}
+                style={({ pressed }) => [
+                  styles.cancel,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                    opacity: saving ? 0.5 : pressed ? 0.86 : 1,
+                  },
+                ]}>
+                <Text style={[styles.cancelLabel, { color: colors.text }]}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                disabled={saving || title.trim() === ''}
+                onPress={() => {
+                  void submit();
+                }}
+                style={({ pressed }) => [
+                  styles.save,
+                  {
+                    backgroundColor:
+                      saving || title.trim() === '' ? colors.border : colors.accent,
+                    opacity: pressed ? 0.86 : 1,
+                  },
+                ]}>
+                <Text style={[styles.saveLabel, { color: colors.onAccent }]}>
+                  {saving ? 'Saving...' : task ? 'Save changes' : 'Add task'}
+                </Text>
+              </Pressable>
+            </View>
           </Animated.View>
         </GestureDetector>
       </KeyboardAvoidingView>
@@ -218,7 +233,23 @@ const styles = StyleSheet.create({
     fontSize: type.body,
     lineHeight: 24,
   },
+  actions: {
+    flexDirection: 'row',
+    gap: space.sm,
+  },
+  cancel: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: radius.control,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  cancelLabel: {
+    fontSize: type.body,
+    fontWeight: '700',
+  },
   save: {
+    flex: 1,
     borderRadius: radius.control,
     paddingVertical: 14,
     alignItems: 'center',

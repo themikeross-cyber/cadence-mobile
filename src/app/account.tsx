@@ -59,7 +59,7 @@ export default function AccountScreen() {
         interests: interestsFromProfile(body.interests, email),
       };
       setProfile(next);
-      setName(next.name);
+      setName(nameForField(next.name, email));
       setAddress(next.address);
       setInterests(next.interests);
       setInterestDraft('');
@@ -365,6 +365,15 @@ function Field({
       />
     </View>
   );
+}
+
+function nameForField(name: string, email: string) {
+  const trimmed = name.trim();
+  const localPart = email.split('@')[0]?.trim() ?? '';
+  const copiedFromEmail =
+    trimmed.toLowerCase() === email.trim().toLowerCase() ||
+    (localPart !== '' && trimmed.toLowerCase() === localPart.toLowerCase());
+  return copiedFromEmail ? '' : trimmed;
 }
 
 function interestsFromProfile(value: unknown, email: string) {
