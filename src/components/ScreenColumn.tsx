@@ -11,10 +11,15 @@ export function ScreenColumn({
   maxWidth?: number;
 }) {
   const { width } = useWindowDimensions();
-  const desktopWeb = Platform.OS === 'web' && width >= 768 && maxWidth > 420;
+  const desktopWeb = Platform.OS === 'web' && width >= 768;
+  const fillDesktop = desktopWeb && maxWidth > 420;
 
   return (
-    <View style={[styles.column, { maxWidth }, desktopWeb ? styles.desktopWeb : null]}>
+    <View
+      style={[
+        styles.column,
+        fillDesktop ? styles.desktopWeb : { maxWidth },
+      ]}>
       {children}
     </View>
   );
@@ -27,6 +32,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   desktopWeb: {
-    paddingHorizontal: space.xl,
+    paddingHorizontal: space.xxl,
   },
 });
