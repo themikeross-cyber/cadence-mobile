@@ -181,6 +181,16 @@ export default function TodayScreen() {
           ) : serverError && dayTasks.length === 0 ? (
             <View style={styles.status}>
               <Text style={[styles.statusText, { color: colors.danger }]}>{serverError}</Text>
+              <Pressable
+                onPress={() => {
+                  void reloadServerTasks();
+                }}
+                style={({ pressed }) => [
+                  styles.retry,
+                  { backgroundColor: colors.accent, opacity: pressed ? 0.86 : 1 },
+                ]}>
+                <Text style={[styles.retryLabel, { color: colors.onAccent }]}>Try again</Text>
+              </Pressable>
             </View>
           ) : (
             <EmptyState
@@ -283,6 +293,16 @@ const styles = StyleSheet.create({
   statusText: {
     fontSize: type.body,
     textAlign: 'center',
+  },
+  retry: {
+    marginTop: space.sm,
+    borderRadius: radius.control,
+    paddingVertical: 14,
+    paddingHorizontal: space.xl,
+  },
+  retryLabel: {
+    fontSize: type.body,
+    fontWeight: '700',
   },
   list: {
     gap: space.md,

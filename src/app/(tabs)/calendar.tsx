@@ -187,7 +187,7 @@ export default function CalendarScreen() {
               </View>
             ) : null}
 
-            {serverError ? (
+            {serverError && (query || dayTasks.length > 0) ? (
               <Text style={[styles.createError, { color: colors.danger }]}>{serverError}</Text>
             ) : null}
 
@@ -215,11 +215,13 @@ export default function CalendarScreen() {
                 <Text style={[styles.dayTitle, { color: colors.text }]}>
                   {formatLongDate(selectedKey)}
                 </Text>
-                <Text style={[styles.dayMeta, { color: colors.muted }]}>
-                  {dayTasks.length === 0
-                    ? 'No tasks yet'
-                    : `${dayTasks.length} scheduled`}
-                </Text>
+                {dayTasks.length === 0 && (serverLoading || serverError) ? null : (
+                  <Text style={[styles.dayMeta, { color: colors.muted }]}>
+                    {dayTasks.length === 0
+                      ? 'No tasks yet'
+                      : `${dayTasks.length} scheduled`}
+                  </Text>
+                )}
               </View>
               <Pressable
                 onPress={() => setSheetOpen(true)}

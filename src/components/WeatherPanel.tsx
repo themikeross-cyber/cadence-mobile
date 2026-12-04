@@ -40,6 +40,7 @@ export function WeatherPanel() {
   const [weather, setWeather] = useState<Weather | null>(null);
   const [errorMessage, setErrorMessage] = useState('Could not load weather.');
   const [statusMessage, setStatusMessage] = useState('Loading weather...');
+  const [weatherAttempt, setWeatherAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -93,16 +94,7 @@ export function WeatherPanel() {
       try {
         const response = await apiFetch(weatherPath(place), { signal: controller.signal });
         if (!response.ok) {
-          let message = 'Could not load weather.';
-          try {
-            const body = (await response.json()) as { error?: unknown };
-            if (typeof body.error === 'string' && body.error.trim()) {
-              message = body.error;
-            }
-          } catch {
-            // The status is enough when the body is not JSON.
-          }
-          throw new Error(message);
+          throw new Error('Could not load weather.');
         }
 
         const body = (await response.json()) as {
@@ -134,9 +126,7 @@ export function WeatherPanel() {
           return;
         }
         setWeather(null);
-        setErrorMessage(
-          error instanceof Error && error.message ? error.message : 'Could not load weather.',
-        );
+        setErrorMessage('Could not load weather.');
         setPhase('error');
       }
     }
@@ -147,7 +137,7 @@ export function WeatherPanel() {
       active = false;
       controller.abort();
     };
-  }, [target]);
+  }, [target, weatherAttempt]);
 
   async function lookupCity() {
     const next = cityInput.trim();
@@ -222,7 +212,19 @@ export function WeatherPanel() {
         </View>
       ) : null}
       {phase === 'error' ? (
-        <Text style={[styles.status, { color: colors.danger }]}>{errorMessage}</Text>
+        <View style={styles.errorBlock}>
+          <Text style={[styles.status, { color: colors.danger }]}>{errorMessage}</Text>
+          {errorMessage === 'Could not load weather.' ? (
+            <Pressable
+              onPress={() => setWeatherAttempt((attempt) => attempt + 1)}
+              style={({ pressed }) => [
+                styles.retry,
+                { backgroundColor: colors.accent, opacity: pressed ? 0.86 : 1 },
+              ]}>
+              <Text style={[styles.retryLabel, { color: colors.onAccent }]}>Try again</Text>
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
       {phase === 'data' && weather ? (
         <View>
@@ -294,6 +296,19 @@ const styles = StyleSheet.create({
   status: {
     fontSize: type.caption,
     flexShrink: 1,
+  },
+  errorBlock: {
+    gap: space.sm,
+  },
+  retry: {
+    alignSelf: 'flex-start',
+    borderRadius: radius.control,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+  },
+  retryLabel: {
+    fontSize: type.caption,
+    fontWeight: '700',
   },
   city: {
     fontSize: type.body,
