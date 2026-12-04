@@ -22,6 +22,7 @@ import {
   tasksOnDate,
   todayKey,
 } from '../../data/dates';
+import { postTask } from '../../data/apiFetch';
 import { useTasks } from '../../data/TaskProvider';
 import type { TaskDraft } from '../../data/types';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -44,14 +45,51 @@ export default function CalendarScreen() {
   );
   const [selectedKey, setSelectedKey] = useState(todayKey);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const dayTasks = tasksOnDate(tasks, selectedKey);
 
   function openTask(id: string, dateKey: string) {
     router.push({ pathname: '/task/[id]', params: { id, date: dateKey } });
   }
 
-  function saveTask(draft: TaskDraft) {
-    addTask(draft);
+  async function saveTask(draft: TaskDraft) {
+    const title = draft.title.trim();
+    if (!title) {
+      return;
+    }
+    setCreateError(null);
+    const dueDate = draft.scheduledTime
+      ? `${draft.scheduledDate}T${draft.scheduledTime}`
+      : draft.scheduledDate;
+    try {
+      const response = await postTask({
+        title,
+        dueDate,
+        scheduledTime: draft.scheduledTime,
+      });
+      if (!response.ok) {
+        const raw = await response.text();
+        console.log(response);
+        console.log(raw);
+        let message = raw.trim();
+        try {
+          const parsed = JSON.parse(raw) as { error?: unknown; message?: unknown };
+          if (typeof parsed.error === 'string' && parsed.error.trim()) {
+            message = parsed.error.trim();
+          } else if (typeof parsed.message === 'string' && parsed.message.trim()) {
+            message = parsed.message.trim();
+          }
+        } catch {
+          // The body is not JSON, so the raw text is the message.
+        }
+        setCreateError(`${response.status}${message ? ` ${message}` : ''}`);
+        return;
+      }
+      addTask({ ...draft, title });
+    } catch (error) {
+      console.log(error);
+      setCreateError('Could not reach the server.');
+    }
   }
 
   return (
@@ -93,6 +131,10 @@ export default function CalendarScreen() {
             <Text style={[styles.reloadHint, { color: colors.muted }]}>
               Swipe down to reload.
             </Text>
+
+            {createError ? (
+              <Text style={[styles.createError, { color: colors.danger }]}>{createError}</Text>
+            ) : null}
 
             {storageError ? (
               <Pressable
@@ -205,6 +247,10 @@ const styles = StyleSheet.create({
   arrowLabel: {
     fontSize: 22,
     lineHeight: 24,
+  },
+  createError: {
+    fontSize: type.body,
+    marginBottom: space.md,
   },
   error: {
     borderRadius: radius.control,

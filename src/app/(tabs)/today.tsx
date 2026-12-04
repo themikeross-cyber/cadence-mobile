@@ -17,7 +17,7 @@ import { WeatherPanel } from '../../components/WeatherPanel';
 import { ProgressRing } from '../../components/ProgressRing';
 import { TaskFormSheet } from '../../components/TaskFormSheet';
 import { TaskRow } from '../../components/TaskRow';
-import { apiFetch } from '../../data/apiFetch';
+import { apiFetch, postTask } from '../../data/apiFetch';
 import { isCompleteOn, tasksOnDate, todayKey } from '../../data/dates';
 import { useTasks } from '../../data/TaskProvider';
 import type { Task, TaskDraft } from '../../data/types';
@@ -168,18 +168,13 @@ export default function TodayScreen() {
     if (!title) {
       return;
     }
-    addTask({
-      ...draft,
-      title,
-      scheduledDate: dateKey,
-      repeat: 'none',
-    });
     setCreateError(null);
+    const dueDate = draft.scheduledTime ? `${dateKey}T${draft.scheduledTime}` : dateKey;
     try {
-      const response = await apiFetch('/tasks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, dueDate: dateKey }),
+      const response = await postTask({
+        title,
+        dueDate,
+        scheduledTime: draft.scheduledTime,
       });
       if (!response.ok) {
         const raw = await response.text();
@@ -199,6 +194,12 @@ export default function TodayScreen() {
         setCreateError(`${response.status}${message ? ` ${message}` : ''}`);
         return;
       }
+      addTask({
+        ...draft,
+        title,
+        scheduledDate: dateKey,
+        repeat: 'none',
+      });
       const saved = toTask(await response.json(), dateKey);
       if (!saved) {
         return;

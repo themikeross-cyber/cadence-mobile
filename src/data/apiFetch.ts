@@ -11,6 +11,23 @@ export function resolveApiUrl(value: string) {
   return `${API_URL}${value.startsWith('/') ? value : `/${value}`}`;
 }
 
+export async function postTask(body: {
+  title: string;
+  dueDate: string;
+  scheduledTime?: string;
+}) {
+  const token = await loadAuthToken();
+  const headers = new Headers({ 'Content-Type': 'application/json' });
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  return fetch(`${API_URL}/tasks`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+
 export async function apiFetch(path: string, options: RequestInit = {}) {
   const token = await loadAuthToken();
   const headers = new Headers(options.headers);
