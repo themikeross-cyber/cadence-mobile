@@ -123,8 +123,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingTop: 6,
     width: '100%',
-    maxWidth: 960,
-    alignSelf: 'center',
   },
   tab: {
     flex: 1,

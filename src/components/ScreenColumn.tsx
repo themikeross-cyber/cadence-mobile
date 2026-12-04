@@ -1,14 +1,23 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+
+import { space } from '../theme/tokens';
 
 export function ScreenColumn({
   children,
-  maxWidth = 960,
+  maxWidth = 1400,
 }: {
   children: ReactNode;
   maxWidth?: number;
 }) {
-  return <View style={[styles.column, { maxWidth }]}>{children}</View>;
+  const { width } = useWindowDimensions();
+  const desktopWeb = Platform.OS === 'web' && width >= 768;
+
+  return (
+    <View style={[styles.column, { maxWidth }, desktopWeb ? styles.desktopWeb : null]}>
+      {children}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -16,5 +25,8 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
     flex: 1,
+  },
+  desktopWeb: {
+    paddingHorizontal: space.xl,
   },
 });
