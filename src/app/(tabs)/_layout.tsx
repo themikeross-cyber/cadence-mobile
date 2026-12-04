@@ -16,7 +16,7 @@ import { RequireAuth } from '../../components/RequireAuth';
 import { useTheme } from '../../theme/ThemeProvider';
 import { radius, space, type } from '../../theme/tokens';
 
-const SIDEBAR_ORDER = ['today', 'index', 'stats', 'settings'];
+const SIDEBAR_ORDER = ['today', 'calendar', 'stats', 'settings'];
 
 export const unstable_settings = {
   anchor: 'today',
@@ -38,6 +38,9 @@ function CadenceTabBar({
       onLayout={(event) => onHeightChange?.(event.nativeEvent.layout.height)}>
       <View style={[styles.tabs, { borderTopColor: colors.border }]}>
         {state.routes.map((route, index) => {
+          if (route.name === 'index') {
+            return null;
+          }
           const focused = index === state.index;
           const { options } = descriptors[route.key];
           const color = focused ? colors.accent : colors.muted;
@@ -165,12 +168,13 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="index"
+        name="calendar"
         options={{
           title: 'Calendar',
           tabBarIcon: ({ color }) => <CalendarIcon color={color} />,
         }}
       />
+      <Tabs.Screen name="index" options={{ href: null }} />
       <Tabs.Screen
         name="stats"
         options={{
