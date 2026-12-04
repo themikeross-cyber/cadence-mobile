@@ -12,7 +12,6 @@ import {
   StatsIcon,
   TodayIcon,
 } from '../../components/Icons';
-import { QuoteOfTheDay } from '../../components/QuoteOfTheDay';
 import { RequireAuth } from '../../components/RequireAuth';
 import { useTheme } from '../../theme/ThemeProvider';
 
@@ -30,7 +29,6 @@ function CadenceTabBar({
     <View
       style={{ backgroundColor: colors.background, paddingBottom: insets.bottom }}
       onLayout={(event) => onHeightChange?.(event.nativeEvent.layout.height)}>
-      <QuoteOfTheDay />
       <View style={[styles.tabs, { borderTopColor: colors.border }]}>
         {state.routes.map((route, index) => {
           const focused = index === state.index;
@@ -123,6 +121,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     borderTopWidth: 1,
     paddingTop: 6,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
   tab: {
     flex: 1,

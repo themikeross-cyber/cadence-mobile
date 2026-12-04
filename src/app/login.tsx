@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CadenceBrand } from '../components/CadenceBrand';
+import { ScreenColumn } from '../components/ScreenColumn';
 import { saveAuthToken } from '../data/authToken';
 import { API_URL, apiFetch } from '../data/apiFetch';
 import { useTheme } from '../theme/ThemeProvider';
@@ -74,6 +75,7 @@ export default function LoginScreen() {
   }
 
   return (
+    <ScreenColumn maxWidth={420}>
     <SafeAreaView
       edges={['top', 'bottom']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -156,6 +158,7 @@ export default function LoginScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+    </ScreenColumn>
   );
 }
 

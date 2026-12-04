@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { ScreenColumn } from '../../components/ScreenColumn';
 import { clearAuthToken } from '../../data/authToken';
 import { formatClock } from '../../data/dates';
 import { useTasks } from '../../data/TaskProvider';
@@ -66,6 +67,7 @@ export default function SettingsScreen() {
   }
 
   return (
+    <ScreenColumn>
     <SafeAreaView
       edges={['top']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -206,6 +208,7 @@ export default function SettingsScreen() {
         </View>
       </Modal>
     </SafeAreaView>
+    </ScreenColumn>
   );
 }
 

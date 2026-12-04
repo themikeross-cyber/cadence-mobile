@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '../../components/EmptyState';
+import { ScreenColumn } from '../../components/ScreenColumn';
 import { monthCells, parseDateKey, todayKey } from '../../data/dates';
 import { completionRate, currentStreak, dayState, lastSevenDays } from '../../data/progress';
 import { useTasks } from '../../data/TaskProvider';
@@ -160,6 +161,7 @@ export default function StatsScreen() {
   }
 
   return (
+    <ScreenColumn>
     <SafeAreaView
       edges={['top']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -167,6 +169,7 @@ export default function StatsScreen() {
       <Text style={[styles.title, { color: colors.text }]}>Progress</Text>
       {body}
     </SafeAreaView>
+    </ScreenColumn>
   );
 }
 

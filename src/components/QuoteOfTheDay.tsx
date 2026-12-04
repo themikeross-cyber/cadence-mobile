@@ -13,7 +13,7 @@ type Quote = {
   author: string;
 };
 
-export function QuoteOfTheDay() {
+export function QuoteOfTheDay({ compact = false }: { compact?: boolean }) {
   const { colors } = useTheme();
   const [phase, setPhase] = useState<FetchState>('loading');
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -65,9 +65,16 @@ export function QuoteOfTheDay() {
   }, [reloadKey]);
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      <Text style={[styles.label, { color: colors.muted }]}>Quote of the day</Text>
-      <View style={styles.body}>
+    <View
+      style={
+        compact
+          ? styles.compact
+          : [styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]
+      }>
+      {compact ? null : (
+        <Text style={[styles.label, { color: colors.muted }]}>Quote of the day</Text>
+      )}
+      <View style={compact ? undefined : styles.body}>
         {phase === 'loading' ? (
           <View style={styles.row}>
             <ActivityIndicator color={colors.accent} />
@@ -87,10 +94,14 @@ export function QuoteOfTheDay() {
         ) : null}
         {phase === 'data' && quote ? (
           <View>
-            <Text style={[styles.quote, { color: colors.text }]} numberOfLines={3}>
+            <Text
+              style={[styles.quote, { color: compact ? colors.muted : colors.text }]}
+              numberOfLines={compact ? 2 : 3}>
               “{quote.quote}”
             </Text>
-            <Text style={[styles.author, { color: colors.accent }]} numberOfLines={1}>
+            <Text
+              style={[styles.author, { color: compact ? colors.muted : colors.accent }]}
+              numberOfLines={1}>
               {quote.author}
             </Text>
           </View>
@@ -141,5 +152,9 @@ const styles = StyleSheet.create({
     marginTop: space.xs,
     fontSize: type.caption,
     fontWeight: '700',
+  },
+  compact: {
+    marginTop: space.lg,
+    paddingBottom: space.sm,
   },
 });

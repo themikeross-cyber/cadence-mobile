@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -13,6 +14,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '../../components/EmptyState';
 import { InstallBanner } from '../../components/InstallBanner';
+import { QuoteOfTheDay } from '../../components/QuoteOfTheDay';
+import { ScreenColumn } from '../../components/ScreenColumn';
 import { WeatherPanel } from '../../components/WeatherPanel';
 import { ProgressRing } from '../../components/ProgressRing';
 import { TaskFormSheet } from '../../components/TaskFormSheet';
@@ -94,6 +97,7 @@ export default function TodayScreen() {
   }
 
   return (
+    <ScreenColumn>
     <SafeAreaView
       edges={['top']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -120,9 +124,11 @@ export default function TodayScreen() {
             <InstallBanner />
             <Text style={[styles.brand, { color: colors.muted }]}>Today</Text>
             <Text style={[styles.title, { color: colors.text }]}>What matters now</Text>
-            <Text style={[styles.reloadHint, { color: colors.muted }]}>
-              Swipe down to reload.
-            </Text>
+            {Platform.OS !== 'web' ? (
+              <Text style={[styles.reloadHint, { color: colors.muted }]}>
+                Swipe down to reload.
+              </Text>
+            ) : null}
             <WeatherPanel />
             <View style={styles.progress}>
               <ProgressRing complete={complete} total={dayTasks.length} />
@@ -141,7 +147,7 @@ export default function TodayScreen() {
                 <Text style={[styles.skipLabel, { color: colors.accent }]}>Skip today</Text>
               </Pressable>
             ) : null}
-            {dayTasks.length > 0 || lateTasks.length > 0 ? (
+            {Platform.OS !== 'web' && (dayTasks.length > 0 || lateTasks.length > 0) ? (
               <Text style={[styles.hint, { color: colors.muted }]}>
                 Swipe a task right to complete it.
               </Text>
@@ -193,15 +199,19 @@ export default function TodayScreen() {
             onOpen={openTask}
           />
         )}
+        ListFooterComponent={
+          <View style={styles.footer}>
+            {dayTasks.length > 0 ? (
+              <Pressable
+                onPress={() => setSheetOpen(true)}
+                style={[styles.quickAdd, { backgroundColor: colors.accent }]}>
+                <Text style={[styles.quickAddLabel, { color: colors.onAccent }]}>Add a task</Text>
+              </Pressable>
+            ) : null}
+            <QuoteOfTheDay compact />
+          </View>
+        }
       />
-
-      {dayTasks.length > 0 ? (
-        <Pressable
-          onPress={() => setSheetOpen(true)}
-          style={[styles.quickAdd, { backgroundColor: colors.accent }]}>
-          <Text style={[styles.quickAddLabel, { color: colors.onAccent }]}>Add a task</Text>
-        </Pressable>
-      ) : null}
 
       <TaskFormSheet
         visible={sheetOpen}
@@ -210,6 +220,7 @@ export default function TodayScreen() {
         onSubmit={saveTask}
       />
     </SafeAreaView>
+    </ScreenColumn>
   );
 }
 
@@ -280,11 +291,14 @@ const styles = StyleSheet.create({
   emptyList: {
     flexGrow: 1,
   },
+  footer: {
+    gap: space.md,
+    marginTop: space.md,
+  },
   quickAdd: {
     borderRadius: radius.control,
     paddingVertical: 14,
     alignItems: 'center',
-    marginBottom: space.lg,
   },
   quickAddLabel: {
     fontSize: type.body,

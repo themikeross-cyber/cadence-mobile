@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { RequireAuth } from '../components/RequireAuth';
+import { ScreenColumn } from '../components/ScreenColumn';
 import { apiFetch } from '../data/apiFetch';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, space, type } from '../theme/tokens';
@@ -157,6 +158,7 @@ export default function AccountScreen() {
 
   return (
     <RequireAuth>
+    <ScreenColumn>
     <SafeAreaView
       edges={['bottom']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -318,6 +320,7 @@ export default function AccountScreen() {
         ) : null}
       </ScrollView>
     </SafeAreaView>
+    </ScreenColumn>
     </RequireAuth>
   );
 }

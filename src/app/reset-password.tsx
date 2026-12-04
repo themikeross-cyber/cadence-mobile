@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CadenceBrand } from '../components/CadenceBrand';
+import { ScreenColumn } from '../components/ScreenColumn';
 import { API_URL } from '../data/apiFetch';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, space, type } from '../theme/tokens';
@@ -71,6 +72,7 @@ export default function ResetPasswordScreen() {
   }
 
   return (
+    <ScreenColumn maxWidth={420}>
     <SafeAreaView
       edges={['top', 'bottom']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -128,6 +130,7 @@ export default function ResetPasswordScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+    </ScreenColumn>
   );
 }
 

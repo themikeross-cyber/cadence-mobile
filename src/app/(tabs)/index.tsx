@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CalendarMonth } from '../../components/CalendarMonth';
+import { ScreenColumn } from '../../components/ScreenColumn';
 import { NotificationBanner } from '../../components/NotificationBanner';
 import { EmptyState } from '../../components/EmptyState';
 import { TaskFormSheet } from '../../components/TaskFormSheet';
@@ -105,6 +106,7 @@ export default function CalendarScreen() {
   }
 
   return (
+    <ScreenColumn>
     <SafeAreaView
       edges={['top']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -267,6 +269,7 @@ export default function CalendarScreen() {
         onSubmit={saveTask}
       />
     </SafeAreaView>
+    </ScreenColumn>
   );
 }
 
