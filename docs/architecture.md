@@ -1,6 +1,6 @@
 # Cadence architecture
 
-This is the Day 1 architecture for Cadence Mobile, the Week 7 capstone. It describes the app as it runs today, not a redesign.
+This document describes Cadence Mobile as shipped at the end of Week 7, starting from the Day 1 design.
 
 - Frontend: Expo Router (React Native + web) in this repo, deployed on Vercel at [https://www.cadencemobile.app](https://www.cadencemobile.app).
 - Backend: Express + Mongoose in [themikeross-cyber/express-server-1](https://github.com/themikeross-cyber/express-server-1), deployed on Render at `cadence-mobile-express1.onrender.com`.
@@ -284,6 +284,15 @@ flowchart TD
 | `task/[id]` | If the task is not already in `serverTasks`: `GET /tasks/:id`. Edit: `PUT /tasks/:id` with `{ title, dueDate }`. Complete: `PUT /tasks/:id` with `{ done }`. Delete: `DELETE /tasks/:id`. Photo: `POST /api/tasks/:id/image`. |
 
 `GET /` and `POST /verify-email` exist on the server and are not called by the current frontend.
+
+## What changed since the Day 1 design
+
+- Task routes now return 404 for a task you do not own, and the unguarded `/users` routes were removed, because the security pen test showed auth middleware alone was not enough.
+- The routes for logging in, editing a task, and forgot-password now check the input before any database call, so a bad request never reaches the database.
+- Uploaded photos get random `crypto.randomUUID()` filenames so the names cannot be guessed.
+- CORS reads a comma list of the two real Vercel origins (`www.cadencemobile.app` and the original `vercel.app` URL) instead of one origin, because a custom domain was added.
+- The weather panel asks for location only when the user taps "Use my location" instead of on page load, because a cold walkthrough flagged the prompt appearing too early.
+- Projects stayed planned stretch work and were never wired up.
 
 ## Key decisions and why
 
