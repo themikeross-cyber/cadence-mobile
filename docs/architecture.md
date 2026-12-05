@@ -41,13 +41,13 @@ flowchart TD
   DB[("MongoDB Atlas")]
   Resend["Resend"]
   OWM["OpenWeatherMap"]
-  Quotes["dummyjson.com"]
+  Quotes["local list<br/>src/data/quotes.ts"]
 
   App -->|"JSON, no token: signup, login, verify, reset"| AuthRoutes
   App -->|"JSON plus Authorization: Bearer JWT"| AuthMW
   App -->|"GET /api/weather with city or lat and lon"| Weather
   App -->|"GET /uploads/:file to show a task photo"| Files
-  App -->|"GET /quotes/random from the browser"| Quotes
+  App -->|"picked by date, no network call"| Quotes
 
   AuthRoutes -->|"verification and reset emails"| Resend
   AuthRoutes -->|"read and write User"| DB
@@ -66,7 +66,7 @@ What travels on the important arrows:
 - **Emails** go out through Resend. Signup and login-resend use a verification link (`FRONTEND_URL/verify?token=...`). Forgot-password uses a reset link (`FRONTEND_URL/reset-password?token=...`).
 - **Weather** is a public API route. The server calls OpenWeatherMap with the app's key and returns `{ city, temperature, description }`. The client sends a saved city, or coordinates saved after the user taps Use my location. Opening Today does not request geolocation.
 - **Task photos** are stored as files on the API server and served from `/uploads`. The file path is saved on the task as `imageUrl`. The frontend prefixes that path with the API origin when it displays the image.
-- **Quote of the day** does not go through the API. Today's list footer fetches `https://dummyjson.com/quotes/random` from the browser.
+- **Quote of the day** does not go through the API. Today's list footer reads a local curated list in `src/data/quotes.ts`, picked by date, with no network call.
 
 There is no Project router. Local notifications (the daily reminder) are scheduled on the device with Expo Notifications and never hit the server.
 
@@ -235,7 +235,7 @@ flowchart TD
   Today --> TodayRows["TaskRow<br/>overdue and today"]
   Today --> TodayEmpty["EmptyState"]
   Today --> TodaySheet["TaskFormSheet<br/>POST /tasks"]
-  Today --> Quote["QuoteOfTheDay<br/>in the list footer<br/>dummyjson.com/quotes/random"]
+  Today --> Quote["QuoteOfTheDay<br/>in the list footer<br/>local list src/data/quotes.ts<br/>picked by date, no network call"]
   Calendar --> CalMonth["CalendarMonth"]
   Calendar --> CalRows["TaskRow"]
   Calendar --> CalEmpty["EmptyState"]
@@ -276,7 +276,7 @@ flowchart TD
 | `forgot-password` | `POST /forgot-password` with `{ email }`. |
 | `reset-password` | `POST /reset-password` with `{ token, password }`. |
 | `(tabs)` layout | No API call. `RequireAuth` reads the stored JWT and redirects to `/login` when it is missing. `/` redirects to `/today`. The tab bar does not fetch a quote. |
-| Today | On focus and pull-to-refresh: `GET /tasks?limit=100&page=...` (paged in `fetchServerTasks`). Create: `POST /tasks` with the title and today's date. Toggle complete, through `TaskProvider`: `PUT /tasks/:id` with `{ done }`. Delete, through `TaskRow`: `DELETE /tasks/:id`. `WeatherPanel`: `GET /api/weather` for a saved city or saved coordinates; the location API runs only after Use my location. `QuoteOfTheDay` in the list footer calls `https://dummyjson.com/quotes/random` directly. |
+| Today | On focus and pull-to-refresh: `GET /tasks?limit=100&page=...` (paged in `fetchServerTasks`). Create: `POST /tasks` with the title and today's date. Toggle complete, through `TaskProvider`: `PUT /tasks/:id` with `{ done }`. Delete, through `TaskRow`: `DELETE /tasks/:id`. `WeatherPanel`: `GET /api/weather` for a saved city or saved coordinates; the location API runs only after Use my location. `QuoteOfTheDay` in the list footer reads a local curated list in `src/data/quotes.ts`, picked by date, with no network call. |
 | Calendar | Same task load, create, toggle, and delete as Today. Create sends the title and the selected day's date. Search is done in the client against `serverTasks`, not the API `search` query. `NotificationBanner` schedules reminders on the device and does not call the API. |
 | Stats | On focus: `GET /tasks?limit=100&page=...` through `reloadServerTasks`. The streak, the last 7 days, and the month read `serverTasks`. Empty state when that list is empty. |
 | Settings | No API call. Theme and the daily reminder use device storage. "My Account" opens `/account`. Sign out clears the JWT and goes to `/login`. The daily reminder is scheduled on the device with Expo Notifications. |
@@ -293,6 +293,7 @@ flowchart TD
 - CORS reads a comma list of the two real Vercel origins (`www.cadencemobile.app` and the original `vercel.app` URL) instead of one origin, because a custom domain was added.
 - The weather panel asks for location only when the user taps "Use my location" instead of on page load, because a cold walkthrough flagged the prompt appearing too early.
 - Projects stayed planned stretch work and were never wired up.
+- The outside quote service was replaced with a local list because it was slow and returned off-tone quotes the app couldn't filter.
 
 ## Key decisions and why
 
