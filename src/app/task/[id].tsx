@@ -346,9 +346,11 @@ function TaskPhoto({
       <Text style={[styles.rowLabel, { color: colors.muted }]}>Photo</Text>
       {imageUrl ? (
         Platform.OS === 'web' ? (
-          <img src={imageUrl} alt="Task photo" style={webPhotoStyle} />
+          <a href={imageUrl} target="_blank" rel="noreferrer" style={webPhotoLinkStyle}>
+            <img src={imageUrl} alt="Task photo" style={webPhotoStyle} />
+          </a>
         ) : (
-          <Image source={{ uri: imageUrl }} style={styles.photo} />
+          <Image source={{ uri: imageUrl }} resizeMode="contain" style={styles.photo} />
         )
       ) : null}
       {Platform.OS === 'web' ? (
@@ -452,16 +454,21 @@ const hiddenFileInputStyle = {
   opacity: 0,
 };
 
+const webPhotoLinkStyle = {
+  display: 'block',
+  width: '100%',
+};
+
 const webPhotoStyle = {
   width: '100%',
-  maxWidth: '100%',
-  height: 200,
-  maxHeight: 200,
-  objectFit: 'cover' as const,
-  objectPosition: 'center',
+  maxWidth: 640,
+  height: 'auto',
+  maxHeight: '60vh',
+  objectFit: 'contain' as const,
   borderRadius: radius.card,
-  overflow: 'hidden',
   display: 'block',
+  marginLeft: 'auto',
+  marginRight: 'auto',
 };
 
 function Row({ label, value }: { label: string; value: string }) {
@@ -519,7 +526,7 @@ const styles = StyleSheet.create({
   },
   photo: {
     width: '100%',
-    height: 200,
+    height: 320,
     borderRadius: radius.card,
   },
   fileName: {
